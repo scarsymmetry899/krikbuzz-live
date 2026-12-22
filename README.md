@@ -144,6 +144,7 @@ What was checked:
 - Kohli v Rashid Khan: 82 balls, 109 runs, 2 dismissals. Matches the research note.
 - Kohli at Ahmedabad: 394 balls, 548 runs. Matches the research note.
 - Kohli v Rabada: 91 balls, 131 runs. Dismissals are 6 if run-outs count, and 5 if only bowler-credited wickets count. The research note said 5. The 2015-10-05 T20I ball is a run-out off Rabada. This app stores both numbers.
+- Review caught the history panel counting that run-out as a Rabada wicket, so the batter v bowler row showed "out 6". The panel now shows bowler-credited wickets on that row, and labels any other dismissal separately. Ground and phase rows still show every time the batter was out.
 - Unit tests cover wides, no-balls, byes, run-outs, over changes and maidens.
 - Contract tests cover health, signup, login, roles, balls `since`, and admin simulate.
 - Reconnect tests check order, gaps and duplicates, including a ball that arrives during replay.

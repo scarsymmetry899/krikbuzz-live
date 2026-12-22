@@ -1,19 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, clearSession, getStoredUser, getToken, saveSession } from "./api.js";
-
-function formatHistoryLine(stat, emptyLabel) {
-  if (!stat) return emptyLabel;
-  const bits = [
-    `${stat.balls} balls`,
-    `${stat.runs} runs`,
-    `SR ${stat.strikeRate}`,
-    `out ${stat.dismissals}`,
-    `${stat.matches} matches`,
-    `${stat.firstDate} to ${stat.lastDate}`,
-  ];
-  if (stat.sampleNote) bits.push(stat.sampleNote);
-  return bits.join(" · ");
-}
+import { formatBatterBowlerLine, formatBatterHistoryLine } from "./historyFormat.js";
 
 function AuthScreen({ onAuthed }) {
   const [mode, setMode] = useState("login");
@@ -193,19 +180,19 @@ function HistoryPanel({ history, loading }) {
           <dt>
             {history.striker.name} vs {history.bowler.name}
           </dt>
-          <dd>{formatHistoryLine(history.batterVsBowler, "No prior balls in this sample.")}</dd>
+          <dd>{formatBatterBowlerLine(history.batterVsBowler, "No prior balls in this sample.")}</dd>
         </div>
         <div>
           <dt>
             {history.striker.name} at {history.ground}
           </dt>
-          <dd>{formatHistoryLine(history.batterAtGround, "No prior innings at this ground in this sample.")}</dd>
+          <dd>{formatBatterHistoryLine(history.batterAtGround, "No prior innings at this ground in this sample.")}</dd>
         </div>
         <div>
           <dt>
             {history.striker.name} in the {history.phase}
           </dt>
-          <dd>{formatHistoryLine(history.batterByPhase, "No prior balls in this phase.")}</dd>
+          <dd>{formatBatterHistoryLine(history.batterByPhase, "No prior balls in this phase.")}</dd>
         </div>
       </dl>
       {history.similarChases && history.similarChases.situations > 0 && (
