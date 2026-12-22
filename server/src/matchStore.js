@@ -95,6 +95,13 @@ function createMatchStore(liveDb, demoMatch, history) {
     return ballsSince.all(matchId, since).map((row) => JSON.parse(row.payload));
   }
 
+  function loopDeliveriesUntil(matchId, loopNumber, seq) {
+    return currentLoopBalls
+      .all(matchId, loopNumber)
+      .map((row) => JSON.parse(row.payload))
+      .filter((ball) => ball.seq <= seq);
+  }
+
   function emitNextBall(matchId) {
     const runtime = ensureRuntime(matchId);
     let index = runtime.next_delivery_index;
@@ -155,6 +162,7 @@ function createMatchStore(liveDb, demoMatch, history) {
     ensureRuntime,
     snapshot,
     listBallsSince,
+    loopDeliveriesUntil,
     emitNextBall,
   };
 }

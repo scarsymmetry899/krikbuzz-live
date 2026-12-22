@@ -3,6 +3,8 @@ const { openLiveDb, openHistoryDb } = require("./db");
 const { createHistory } = require("./history");
 const { loadDemoMatch, createMatchStore } = require("./matchStore");
 const { createApp } = require("./app");
+const { createProvider } = require("./provider");
+const { createCommentary } = require("./commentary");
 
 function start() {
   const liveDb = openLiveDb();
@@ -11,13 +13,16 @@ function start() {
   const demoMatch = loadDemoMatch();
   const matchStore = createMatchStore(liveDb, demoMatch, history);
   matchStore.ensureRuntime("demo");
-  const { server, hub } = createApp({ liveDb, matchStore, history });
+  const provider = createProvider();
+  const commentary = createCommentary({ liveDb, history, matchStore, provider });
+  const { server, hub } = createApp({ liveDb, matchStore, history, commentary, provider });
 
   let timer = null;
   if (config.simulatorEnabled) {
     timer = setInterval(() => {
       const ball = matchStore.emitNextBall("demo");
       hub.broadcastBall("demo", ball);
+      commentary.schedule(ball, hub);
     }, config.simulatorIntervalMs);
   }
 

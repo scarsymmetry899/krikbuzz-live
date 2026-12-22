@@ -132,7 +132,15 @@ An endless loop would otherwise grow forever. After each insert the store delete
 - Extra JSON fields are allowed so the UI can render score and history from the ball message. The required `type` and `seq` fields stay present.
 - Public read of the demo match keeps contract checks simple. Writes that change the match stay admin-only.
 - Similar chases use IPL only, because adding associate T20Is pulls the target distribution down.
-- Predictions, chat and Ask return 501. Later stages can replace those handlers without renaming the paths.
+- Predictions and chat return 501. Commentary and Ask are server-side in this stage.
+
+## Commentary
+
+The ball is written and broadcast before any commentary work. Facts are computed in `server/src/facts.js` from the current loop and the history database. A validator rejects a line with a number, player name, or banned unrecorded detail that is not in those facts. The fallback line is written in code.
+
+Cache key: delivery index plus facts version. The replay repeats the same deliveries, so loop 2 reads the cache.
+
+Ask never lets the model choose a number. Code classifies the question and computes the answer. The model may only reword that answer, and the same validator applies.
 
 ## What breaks first at 100,000 fans
 

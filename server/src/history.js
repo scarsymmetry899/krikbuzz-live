@@ -111,7 +111,11 @@ function createHistory(historyDb) {
     };
   }
 
-  return { meta, forBall, phaseForOver };
+  function pair(batterId, bowlerId) {
+    return withRates(batterBowler.get(batterId, bowlerId));
+  }
+
+  return { meta, forBall, phaseForOver, pair };
 }
 
 module.exports = { createHistory, SMALL_SAMPLE };
