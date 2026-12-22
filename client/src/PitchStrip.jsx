@@ -1,4 +1,5 @@
 import { BallToken, classifyBall, PitchSvg } from "./shapes.jsx";
+import { PitchDots } from "./PitchMap.jsx";
 
 function brokenKind(ball) {
   if (!ball?.wicketType) return false;
@@ -45,6 +46,7 @@ export default function PitchStrip({
   caption,
   previousOverKeys,
   overRuns,
+  tagsByIndex,
 }) {
   const broken = brokenKind(balls[balls.length - 1]);
   return (
@@ -61,6 +63,7 @@ export default function PitchStrip({
         </div>
         <div className="horiz-pitch-frame">
           <PitchSvg broken={broken} />
+          <PitchDots balls={balls} tagsByIndex={tagsByIndex} />
           <div className="pitch-balls-horiz">
             <Slots balls={balls} previousOverKeys={previousOverKeys} />
           </div>
@@ -85,6 +88,7 @@ export default function PitchStrip({
         </div>
         <div className="vert-pitch-frame">
           <PitchSvg vertical broken={broken} />
+          <PitchDots balls={balls} tagsByIndex={tagsByIndex} vertical />
           <div className="pitch-balls-vert">
             <Slots balls={balls} previousOverKeys={previousOverKeys} vertical />
           </div>

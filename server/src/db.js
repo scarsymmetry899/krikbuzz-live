@@ -35,6 +35,17 @@ function openLiveDb() {
       loop_number INTEGER NOT NULL,
       oldest_seq INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS ball_pitch_tags (
+      match_id TEXT NOT NULL,
+      delivery_index INTEGER NOT NULL,
+      length_zone TEXT NOT NULL,
+      line_zone TEXT NOT NULL,
+      x REAL NOT NULL,
+      y REAL NOT NULL,
+      tagged_by INTEGER NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (match_id, delivery_index)
+    );
   `);
   seedUsers(db);
   return db;

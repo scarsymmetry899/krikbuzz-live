@@ -13,7 +13,11 @@ import {
 } from "./matchMath.js";
 import PitchStrip from "./PitchStrip.jsx";
 import Term from "./Term.jsx";
+import AdminPitchMap from "./PitchMap.jsx";
 import { BallToken, BrandMark, classifyBall, CricketBat, MicIcon, MomentArt, PhaseOval } from "./shapes.jsx";
+import { cueKind, cuesAvailable, playCue } from "./audioCues.js";
+import { pitchNote, tagsByIndex } from "./pitchMap.js";
+import { createSpeaker, recognitionAvailable, speechAvailable } from "./speech.js";
 
 function shortName(name) {
   if (!name) return "";
@@ -35,9 +39,42 @@ function momentKind(ball) {
 function eventLine(ball) {
   if (!ball) return "Waiting for the first ball";
   const who = `${shortName(ball.bowler)} to ${shortName(ball.striker)}`;
+  if (ball.wicketType === "stumped") {
+    return (
+      <>
+        {who}: <Term name="Stumped" />
+      </>
+    );
+  }
+  if (ball.wicketType === "lbw") {
+    return (
+      <>
+        {who}: <Term name="LBW" />
+      </>
+    );
+  }
   if (ball.wicketType) return `${who}: wicket`;
-  if (ball.wides) return `${who}: wide`;
-  if (ball.noballs) return `${who}: no-ball`;
+  if (ball.wides) {
+    return (
+      <>
+        {who}: <Term name="Wide" />
+      </>
+    );
+  }
+  if (ball.noballs) {
+    return (
+      <>
+        {who}: <Term name="No-ball" />
+      </>
+    );
+  }
+  if (ball.legbyes) {
+    return (
+      <>
+        {who}: <Term name="Leg bye" />
+      </>
+    );
+  }
   if (ball.runsOffBat === 4) return `${who}: four`;
   if (ball.runsOffBat === 6) return `${who}: six`;
   if (ball.runsOffBat === 0) return `${who}: no run`;
@@ -173,6 +210,13 @@ function ScorePlates({ runs, wickets }) {
   );
 }
 
+function bowlerEconomy(bowler) {
+  const [overs, balls] = String(bowler.overs || "0.0").split(".").map(Number);
+  const legal = (overs || 0) * 6 + (balls || 0);
+  if (!legal) return "–";
+  return ((Number(bowler.runs || 0) * 6) / legal).toFixed(2);
+}
+
 function Scorecard({ innings, striker, title }) {
   if (!innings) return <p>Waiting for the first ball</p>;
   const extras = innings.extras || {};
@@ -212,13 +256,22 @@ function Scorecard({ innings, striker, title }) {
         </tbody>
       </table>
       <p className="sc-extras">
-        Extras {extras.total ?? 0} (w {extras.wides ?? 0}, nb {extras.noballs ?? 0}, b {extras.byes ?? 0}, lb {extras.legbyes ?? 0})
+        <Term name="Extras" /> {extras.total ?? 0} (w {extras.wides ?? 0}, nb {extras.noballs ?? 0}, b {extras.byes ?? 0}, lb {extras.legbyes ?? 0}
+        {extras.legbyes ? (
+          <>
+            {" "}
+            · <Term name="Leg bye" />
+          </>
+        ) : null}
+        )
       </p>
       <table className="sc-table">
         <thead>
           <tr>
             <th>Bowler</th>
-            <th></th>
+            <th>
+              <Term name="Economy" />
+            </th>
             <th>O</th>
             <th>M</th>
             <th>R</th>
@@ -229,20 +282,20 @@ function Scorecard({ innings, striker, title }) {
           {innings.bowling.map((bowler) => (
             <tr key={bowler.name}>
               <td className="sc-name">{shortName(bowler.name)}</td>
-              <td className="sc-how"></td>
+              <td className="sc-how">{bowlerEconomy(bowler)}</td>
               <td>{bowler.overs}</td>
               <td>{bowler.maidens}</td>
               <td>{bowler.runs}</td>
               <td>{bowler.wickets}</td>
             </tr>
           ))}
-        </tbody>
-      </table>
+          </tbody>
+        </table>
     </section>
   );
 }
 
-function MatchCentre({ onLogout }) {
+function MatchCentre({ user, onLogout }) {
   const [match, setMatch] = useState(null);
   const [feed, setFeed] = useState([]);
   const [loadState, setLoadState] = useState("loading");
@@ -253,12 +306,25 @@ function MatchCentre({ onLogout }) {
   const [moment, setMoment] = useState(null);
   const [panel, setPanel] = useState(null);
   const [commentaryBySeq, setCommentaryBySeq] = useState({});
+  const [pitchTags, setPitchTags] = useState({});
+  const [recap, setRecap] = useState(null);
+  const [adminOpen, setAdminOpen] = useState(false);
+  const [listenOn, setListenOn] = useState(false);
+  const [speechSpeed, setSpeechSpeed] = useState(1);
+  const [speechMuted, setSpeechMuted] = useState(false);
+  const [cuesOn, setCuesOn] = useState(false);
+  const [speechState, setSpeechState] = useState({ speaking: false, paused: false, available: speechAvailable() });
   const lastSeqRef = useRef(0);
   const seenRef = useRef(new Set());
   const loopRef = useRef(1);
   const catchingRef = useRef(false);
+  const speakerRef = useRef(null);
+  const listenOnRef = useRef(false);
+  const cuesOnRef = useRef(false);
+  const recapSeqRef = useRef(0);
+  if (!speakerRef.current) speakerRef.current = createSpeaker();
 
-  const deliveries = feed.map((ball) => ball.delivery);
+  const deliveries = feed.map((ball) => ({ ...ball.delivery, deliveryIndex: ball.deliveryIndex }));
 
   async function load() {
     setLoadState("loading");
@@ -275,6 +341,12 @@ function MatchCentre({ onLogout }) {
         if (ball.commentary?.text) notes[ball.seq] = ball.commentary.text;
       }
       setCommentaryBySeq(notes);
+      try {
+        const tagged = await api("/api/matches/demo/pitch-tags");
+        setPitchTags(tagsByIndex(tagged.tags));
+      } catch {
+        setPitchTags({});
+      }
       seenRef.current = new Set(balls.balls.map((ball) => ball.seq));
       lastSeqRef.current = snap.lastSeq || 0;
       loopRef.current = latestLoop;
@@ -288,6 +360,28 @@ function MatchCentre({ onLogout }) {
   useEffect(() => {
     load();
   }, []);
+
+  useEffect(() => {
+    listenOnRef.current = listenOn;
+  }, [listenOn]);
+
+  useEffect(() => {
+    cuesOnRef.current = cuesOn;
+  }, [cuesOn]);
+
+  useEffect(() => {
+    const speaker = speakerRef.current;
+    speaker.setListener(setSpeechState);
+    return () => speaker.stop();
+  }, []);
+
+  useEffect(() => {
+    speakerRef.current.setRate(speechSpeed);
+  }, [speechSpeed]);
+
+  useEffect(() => {
+    speakerRef.current.setMuted(speechMuted);
+  }, [speechMuted]);
 
   useEffect(() => {
     if (loadState === "loading" || loadState === "error") return undefined;
@@ -326,12 +420,15 @@ function MatchCentre({ onLogout }) {
       if (!catchingRef.current) {
         const kind = momentKind(ball.delivery);
         if (kind) setMoment({ kind, ball });
+        if (cuesOnRef.current) playCue(cueKind(ball.delivery));
       }
     }
 
     function connect() {
       if (closed) return;
-      setConnection(lastSeqRef.current ? "reconnecting" : "connecting");
+      const reconnecting = Boolean(lastSeqRef.current);
+      recapSeqRef.current = lastSeqRef.current;
+      setConnection(reconnecting ? "reconnecting" : "connecting");
       catchingRef.current = true;
       setMissedBalls([]);
       const protocol = window.location.protocol === "https:" ? "wss" : "ws";
@@ -340,19 +437,34 @@ function MatchCentre({ onLogout }) {
       socket.addEventListener("message", (event) => {
         const msg = JSON.parse(event.data);
         if (msg.type === "ball") {
-          if (!seenRef.current.has(msg.seq)) setMissedBalls((prev) => [...prev, msg.delivery]);
+          if (!seenRef.current.has(msg.seq)) {
+            setMissedBalls((prev) => [...prev, { ...msg.delivery, deliveryIndex: msg.deliveryIndex }]);
+          }
           applyBall(msg);
         }
         if (msg.type === "commentary") {
           setCommentaryBySeq((prev) => ({ ...prev, [msg.seq]: msg.text }));
+          if (!catchingRef.current && listenOnRef.current) {
+            speakerRef.current.enqueueLatest(msg.text);
+          }
+        }
+        if (msg.type === "pitch_tag") {
+          setPitchTags((prev) => {
+            const next = { ...prev };
+            if (msg.tag) next[msg.deliveryIndex] = msg.tag;
+            else delete next[msg.deliveryIndex];
+            return next;
+          });
         }
         if (msg.type === "caught_up") {
           catchingRef.current = false;
           setConnection("live");
           setMissedBalls((prev) => {
-            if (prev.length) {
+            if (prev.length && recapSeqRef.current > 0) {
               setCatchNote(catchupCopy(prev).summary);
-              setTimeout(() => setCatchNote(""), 8000);
+              api(`/api/matches/demo/recap?since=${recapSeqRef.current}`)
+                .then((body) => setRecap({ text: body.text, balls: prev }))
+                .catch(() => setRecap({ text: catchupCopy(prev).summary, balls: prev }));
             }
             return prev;
           });
@@ -400,6 +512,8 @@ function MatchCentre({ onLogout }) {
   const commentaryText =
     (lastRecord && commentaryBySeq[lastRecord.seq]) ||
     (last ? ballSentence(last).replace(`${last.striker} to ${last.bowler}`, `${last.bowler} to ${last.striker}`) : "Waiting for the first ball");
+  const lastPitchTag = lastRecord ? pitchTags[lastRecord.deliveryIndex] : null;
+  const lastPitchNote = last ? pitchNote(lastPitchTag) : "";
 
   const currentInnings = match?.innings?.find((innings) => innings.innings === match.currentInnings) || match?.innings?.[0];
   const firstInnings = match?.innings?.find((innings) => innings.innings === 1);
@@ -437,9 +551,10 @@ function MatchCentre({ onLogout }) {
       striker={last?.striker}
       covered={covered}
       catchingUp={catchingUp}
-      caption={catchCopy ? catchCopy.caption : "Balls in order, not where they pitched"}
+      caption={catchCopy ? catchCopy.caption : lastPitchNote || "Balls in order, not where they pitched"}
       previousOverKeys={previousOverKeys}
       overRuns={runsInOver(overBalls)}
+      tagsByIndex={pitchTags}
     />
   );
 
@@ -459,6 +574,7 @@ function MatchCentre({ onLogout }) {
       <p className={`commentary-body${/before today|before this match/i.test(commentaryText) ? "" : ""}`}>
         {/before today|before this match/i.test(commentaryText) ? <span className="hist-hi">{commentaryText}</span> : commentaryText}
       </p>
+      {lastPitchNote ? <p className="pitch-note">{lastPitchNote}</p> : null}
     </section>
   );
 
@@ -478,6 +594,11 @@ function MatchCentre({ onLogout }) {
               <span className="conn-dot" />
               {connectionLabel(connection)}
             </span>
+            {user?.role === "admin" ? (
+              <button className="topbar-btn" type="button" onClick={() => setAdminOpen(true)}>
+                Pitch map
+              </button>
+            ) : null}
             <button className="topbar-btn" type="button" onClick={onLogout}>
               Log out
             </button>
@@ -512,12 +633,12 @@ function MatchCentre({ onLogout }) {
                     <Term name="The chase" /> Need {chase.runsNeeded} off {chase.ballsLeft}
                   </div>
                   <span className="pace-delta-pill">
-                    CRR {Number(match.score.runRate || 0).toFixed(2)}{" "}
+                    <Term name="Run rate" /> {Number(match.score.runRate || 0).toFixed(2)}{" "}
                     <span className={pace >= 0 ? "delta-pos" : "delta-neg"}>
                       {pace >= 0 ? "+" : ""}
                       {pace?.toFixed(2)}
                     </span>{" "}
-                    vs RRR {chase.requiredRate == null ? "–" : Number(chase.requiredRate).toFixed(2)}
+                    vs <Term name="Required rate" /> {chase.requiredRate == null ? "–" : Number(chase.requiredRate).toFixed(2)}
                   </span>
                 </div>
                 <div className="chase-track-row">
@@ -531,7 +652,9 @@ function MatchCentre({ onLogout }) {
               </div>
             ) : (
               <div className="chase-strip">
-                <div className="chase-main">Run rate {Number(match?.score?.runRate ?? 0).toFixed(2)}</div>
+                <div className="chase-main">
+                  <Term name="Run rate" /> {Number(match?.score?.runRate ?? 0).toFixed(2)}
+                </div>
               </div>
             )}
             {pitch}
@@ -544,16 +667,35 @@ function MatchCentre({ onLogout }) {
         <div className="col-spine mown-turf">{pitch}</div>
 
         <div className="col-right">
-          {catchCopy ? (
+          {catchCopy || recap ? (
             <div className="catchup-banner">
               <div>
                 <span className="catchup-banner-tag">While you were away</span>
-                {catchCopy.summary}
+                {recap?.text || catchCopy.summary}
+                {recap?.balls?.length ? (
+                  <ol className="catchup-balls">
+                    {recap.balls.map((ball, index) => (
+                      <li key={`${ball.overNo}-${ball.deliveryInOver}-${index}`}>{eventLine(ball)}</li>
+                    ))}
+                  </ol>
+                ) : null}
+                {recap?.text ? (
+                  <button
+                    className="catchup-listen"
+                    type="button"
+                    onClick={() => speakerRef.current.speak(recap.text, { replace: true })}
+                  >
+                    Listen to recap
+                  </button>
+                ) : null}
+                <button className="catchup-dismiss" type="button" onClick={() => { setRecap(null); setCatchNote(""); }}>
+                  Dismiss
+                </button>
               </div>
             </div>
           ) : null}
           {commentary}
-          <FeatureDock panel={panel} setPanel={setPanel} commentaryText={commentaryText} eventText={eventLine(last)} overs={match?.score?.overs} />
+          <FeatureDock panel={panel} setPanel={setPanel} />
           <Momentum overs={overs} currentOverNo={last ? last.overNo + 1 : 1} currentRuns={runsInOver(overBalls)} />
           <div className="desktop-lower-grid">
             <HeadToHead history={history} />
@@ -570,11 +712,45 @@ function MatchCentre({ onLogout }) {
       </div>
 
       <MobileDock panel={panel} setPanel={setPanel} />
-      {panel ? <FeatureSheet panel={panel} setPanel={setPanel} commentaryText={commentaryText} eventText={eventLine(last)} overs={match?.score?.overs} /> : null}
+      {panel ? (
+        <FeatureSheet
+          panel={panel}
+          setPanel={setPanel}
+          commentaryText={commentaryText}
+          eventText={eventLine(last)}
+          overs={match?.score?.overs}
+          recapText={recap?.text || ""}
+          listenOn={listenOn}
+          setListenOn={setListenOn}
+          speechSpeed={speechSpeed}
+          setSpeechSpeed={setSpeechSpeed}
+          speechMuted={speechMuted}
+          setSpeechMuted={setSpeechMuted}
+          cuesOn={cuesOn}
+          setCuesOn={setCuesOn}
+          speechState={speechState}
+          speaker={speakerRef.current}
+        />
+      ) : null}
+      {adminOpen ? (
+        <AdminPitchMap
+          feed={feed}
+          tagsByIndex={pitchTags}
+          onClose={() => setAdminOpen(false)}
+          onSaved={(tag, clearedIndex) => {
+            setPitchTags((prev) => {
+              const next = { ...prev };
+              if (tag) next[tag.deliveryIndex] = tag;
+              else if (clearedIndex != null) delete next[clearedIndex];
+              return next;
+            });
+          }}
+        />
+      ) : null}
       {moment ? (
         <MomentOverlay
           moment={moment}
-          commentary={commentaryText}
+          commentary={(moment.ball && commentaryBySeq[moment.ball.seq]) || commentaryText}
           eventText={eventLine(moment.ball.delivery)}
           score={match?.score}
           chase={chase}
@@ -595,7 +771,15 @@ function CreaseAndSpell({ partnership, spell, striker }) {
         <h2 className="section-title">
           <Term name="At the crease" />
         </h2>
-        <span className="section-meta">{partnership ? `Partnership ${partnership.runs} from ${partnership.balls}` : ""}</span>
+        <span className="section-meta">
+          {partnership ? (
+            <>
+              <Term name="Partnership" /> {partnership.runs} from {partnership.balls}
+            </>
+          ) : (
+            ""
+          )}
+        </span>
       </div>
       <div className="crease-grid">
         <div>
@@ -698,7 +882,9 @@ function HeadToHead({ history }) {
             </div>
             <div className="h2h-stat">
               <div className="h2h-num">{stat?.strikeRate ?? 0}</div>
-              <div className="h2h-lbl">SR</div>
+              <div className="h2h-lbl">
+                <Term name="Strike rate" />
+              </div>
             </div>
             <div className="h2h-stat">
               <div className="h2h-num">{stat?.bowlerWickets ?? 0}</div>
@@ -801,7 +987,24 @@ function MobileDock({ panel, setPanel }) {
   );
 }
 
-function FeatureSheet({ panel, setPanel, commentaryText, eventText, overs }) {
+function FeatureSheet({
+  panel,
+  setPanel,
+  commentaryText,
+  eventText,
+  overs,
+  recapText,
+  listenOn,
+  setListenOn,
+  speechSpeed,
+  setSpeechSpeed,
+  speechMuted,
+  setSpeechMuted,
+  cuesOn,
+  setCuesOn,
+  speechState,
+  speaker,
+}) {
   const titles = {
     mic: ["Stump mic", "Listen to replay commentary"],
     umpire: ["Third umpire", "Ask about this match or player history by voice or text"],
@@ -821,8 +1024,25 @@ function FeatureSheet({ panel, setPanel, commentaryText, eventText, overs }) {
             Close
           </button>
         </div>
-        {panel === "mic" ? <ListenBody text={commentaryText} eventText={eventText} overs={overs} /> : null}
-        {panel === "umpire" ? <AskBody /> : null}
+        {panel === "mic" ? (
+          <ListenBody
+            text={commentaryText}
+            eventText={eventText}
+            overs={overs}
+            recapText={recapText}
+            listenOn={listenOn}
+            setListenOn={setListenOn}
+            speechSpeed={speechSpeed}
+            setSpeechSpeed={setSpeechSpeed}
+            speechMuted={speechMuted}
+            setSpeechMuted={setSpeechMuted}
+            cuesOn={cuesOn}
+            setCuesOn={setCuesOn}
+            speechState={speechState}
+            speaker={speaker}
+          />
+        ) : null}
+        {panel === "umpire" ? <AskBody listenOn={listenOn} speaker={speaker} /> : null}
         {panel === "predict" ? <PredictBody /> : null}
         {panel === "stands" ? <ChatBody /> : null}
       </div>
@@ -830,33 +1050,49 @@ function FeatureSheet({ panel, setPanel, commentaryText, eventText, overs }) {
   );
 }
 
-function ListenBody({ text, eventText, overs }) {
-  const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState(1);
-  const [auto, setAuto] = useState(false);
+function ListenBody({
+  text,
+  eventText,
+  overs,
+  recapText,
+  listenOn,
+  setListenOn,
+  speechSpeed,
+  setSpeechSpeed,
+  speechMuted,
+  setSpeechMuted,
+  cuesOn,
+  setCuesOn,
+  speechState,
+  speaker,
+}) {
   const bars = [35, 62, 84, 48, 95, 70, 40, 88, 66, 52, 78, 92, 58, 44, 72, 82, 36, 60, 48, 30];
+  const available = speechAvailable();
+  const playing = speechState.speaking && !speechState.paused;
   function play() {
-    if (!window.speechSynthesis) return;
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text || "");
-    utter.rate = speed;
-    utter.onend = () => setPlaying(false);
-    window.speechSynthesis.speak(utter);
-    setPlaying(true);
+    if (!available) return;
+    speaker.speak(text || "", { replace: true });
   }
   return (
     <>
+      {!available ? <p className="voice-fallback">Spoken commentary is not available in this browser.</p> : null}
       <div className="mic-player-box">
         <div className="mic-now-line">
-          {playing ? "Playing" : "Ready"} · {overs} {eventText}
+          {playing ? "Playing" : speechMuted ? "Muted" : "Ready"} · {overs} {eventText}
         </div>
         <div className="mic-controls-row">
-          <button className="mic-play-btn" type="button" aria-label={playing ? "Pause audio commentary" : "Play audio commentary"} onClick={() => (playing ? (window.speechSynthesis?.cancel(), setPlaying(false)) : play())}>
+          <button
+            className="mic-play-btn"
+            type="button"
+            aria-label={playing ? "Pause audio commentary" : "Play audio commentary"}
+            onClick={() => (playing ? speaker.pause() : speechState.paused ? speaker.resume() : play())}
+            disabled={!available}
+          >
             {playing ? "❚❚" : "▶"}
           </button>
           <div className="mic-wave" aria-hidden="true">
             {bars.map((height, index) => (
-              <span key={index} className={index < 12 ? "is-played" : ""} style={{ height: `${height}%` }} />
+              <span key={index} className={playing && index < 12 ? "is-played" : ""} style={{ height: `${height}%` }} />
             ))}
           </div>
         </div>
@@ -864,41 +1100,114 @@ function ListenBody({ text, eventText, overs }) {
       <div className="speed-row">
         <span>Playback speed</span>
         <div className="speed-pills">
-          {[0.8, 1, 1.25, 1.5].map((value) => (
-            <button key={value} className={`speed-btn${speed === value ? " is-active" : ""}`} type="button" onClick={() => setSpeed(value)}>
+          {[0.9, 1, 1.15, 1.3].map((value) => (
+            <button key={value} className={`speed-btn${speechSpeed === value ? " is-active" : ""}`} type="button" onClick={() => setSpeechSpeed(value)}>
               {value}×
             </button>
           ))}
         </div>
       </div>
       <div className="toggle-row">
-        <span>Auto-read every ball</span>
-        <button className="toggle-pill" type="button" onClick={() => setAuto((value) => !value)}>
-          {auto ? "On" : "Off"}
+        <span>Follow every ball aloud</span>
+        <button className="toggle-pill" type="button" onClick={() => setListenOn((value) => !value)} disabled={!available}>
+          {listenOn ? "On" : "Off"}
         </button>
       </div>
+      <div className="toggle-row">
+        <span>Mute speech</span>
+            <button className="toggle-pill" type="button" onClick={() => setSpeechMuted((value) => !value)}>
+          {speechMuted ? "Unmute" : "Mute"}
+        </button>
+      </div>
+      <div className="toggle-row">
+        <span>Soft ball cues</span>
+        <button className="toggle-pill" type="button" onClick={() => setCuesOn((value) => !value)} disabled={!cuesAvailable()}>
+          {cuesOn ? "On" : "Off"}
+        </button>
+      </div>
+      <button
+        className="login-submit recap-read-btn"
+        type="button"
+        disabled={!available || !recapText}
+        onClick={() => speaker.speak(recapText, { replace: true })}
+      >
+        Read recap
+      </button>
     </>
   );
 }
 
-function AskBody() {
+function AskBody({ listenOn, speaker }) {
   const [question, setQuestion] = useState("");
+  const [asked, setAsked] = useState("");
   const [answer, setAnswer] = useState("");
-  const chips = ["What is the score?", "Who is the top scorer?", "How many runs are needed?"];
+  const [chips, setChips] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [listening, setListening] = useState(false);
+  const recognitionRef = useRef(null);
+  const voiceOk = recognitionAvailable();
+
+  useEffect(() => {
+    api("/api/matches/demo/ask", { method: "POST", body: JSON.stringify({ question: "" }) })
+      .then((result) => setChips(result.suggestions || []))
+      .catch(() => setChips([]));
+  }, []);
+
   async function ask(text) {
-    setQuestion(text);
+    const next = String(text || "").trim();
+    if (!next) return;
+    setQuestion(next);
+    setAsked(next);
+    setBusy(true);
+    setError("");
     try {
-      const result = await api("/api/matches/demo/ask", { method: "POST", body: JSON.stringify({ question: text }) });
+      const result = await api("/api/matches/demo/ask", { method: "POST", body: JSON.stringify({ question: next }) });
       setAnswer(result.answer);
+      if (result.suggestions?.length) setChips(result.suggestions);
+      if (listenOn) speaker.speak(result.answer, { replace: true });
     } catch (err) {
-      setAnswer(err.status === 501 ? "Ask the match is not on this server yet." : err.message);
+      setAnswer("");
+      setError(err.message);
+    } finally {
+      setBusy(false);
     }
   }
+
+  function toggleListen() {
+    if (!voiceOk) return;
+    if (listening) {
+      recognitionRef.current?.stop();
+      setListening(false);
+      return;
+    }
+    const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const recognition = new Ctor();
+    recognition.lang = "en-IN";
+    recognition.interimResults = false;
+    recognition.onresult = (event) => {
+      const spoken = event.results?.[0]?.[0]?.transcript || "";
+      setListening(false);
+      if (spoken) ask(spoken);
+    };
+    recognition.onerror = () => setListening(false);
+    recognition.onend = () => setListening(false);
+    recognitionRef.current = recognition;
+    setListening(true);
+    recognition.start();
+  }
+
   return (
     <>
+      {busy ? <p role="status">Asking the match…</p> : null}
+      {error ? (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      ) : null}
       {answer ? (
         <div className="umpire-answer">
-          <div className="umpire-q">You asked: “{question}”</div>
+          <div className="umpire-q">You asked: “{asked}”</div>
           <p className="umpire-a">{answer}</p>
         </div>
       ) : null}
@@ -909,12 +1218,33 @@ function AskBody() {
           </button>
         ))}
       </div>
+      {!voiceOk ? <p className="voice-fallback">Voice input not supported in this browser — type your question below</p> : null}
+      {listening ? (
+        <p className="listen-indicator" role="status">
+          Listening…
+        </p>
+      ) : null}
       <div className="umpire-input-row">
-        <button className="umpire-mic-btn" type="button" aria-label="Ask Third umpire by voice">
-          <MicIcon size={22} />
-        </button>
-        <input className="umpire-text-input" value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Ask a question about the match…" aria-label="Ask Third umpire by text" />
-        <button className="umpire-send-btn" type="button" onClick={() => ask(question)}>
+        {voiceOk ? (
+          <button
+            className={`umpire-mic-btn${listening ? " is-listening" : ""}`}
+            type="button"
+            aria-label="Ask Third umpire by voice"
+            aria-pressed={listening}
+            onClick={toggleListen}
+          >
+            <MicIcon size={22} />
+          </button>
+        ) : null}
+        <input
+          className="umpire-text-input"
+          value={question}
+          onChange={(e) => setQuestion(e.target.value)}
+          onKeyDown={(event) => event.key === "Enter" && ask(question)}
+          placeholder="Ask a question about the match…"
+          aria-label="Ask Third umpire by text"
+        />
+        <button className="umpire-send-btn" type="button" onClick={() => ask(question)} disabled={busy}>
           Ask
         </button>
       </div>
@@ -1003,5 +1333,5 @@ function MomentOverlay({ moment, commentary, eventText, score, chase, onClose })
 export default function App() {
   const [user, setUser] = useState(() => (getToken() ? getStoredUser() : null));
   if (!user) return <AuthScreen onAuthed={setUser} />;
-  return <MatchCentre onLogout={() => { clearSession(); setUser(null); }} />;
+  return <MatchCentre user={user} onLogout={() => { clearSession(); setUser(null); }} />;
 }

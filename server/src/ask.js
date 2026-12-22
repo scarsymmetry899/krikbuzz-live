@@ -2,6 +2,7 @@ const { computeMatchState } = require("./scoring");
 const { partnershipBefore } = require("./facts");
 const { runsWord, ballsWord, wicketsWord } = require("./words");
 const { displayName } = require("./names");
+const { pitchLabel } = require("./pitchTags");
 
 const REFUSAL = "The data does not record that.";
 const HELP =
@@ -127,14 +128,16 @@ function resultText(snap, targetRuns) {
   return "The match is not finished yet.";
 }
 
-function answerQuestionSync({ question, snap, deliveries, players, teams, ground, historyApi, targetRuns }) {
+function answerQuestionSync({ question, snap, deliveries, players, teams, ground, historyApi, targetRuns, pitchTag }) {
   const text = String(question || "").trim();
   if (!text) return { answer: HELP, kind: "help" };
   if (/\b(ignore|system prompt|jailbreak|password|api key)\b/i.test(text)) {
     return { answer: REFUSAL, kind: "injection" };
   }
   if (/\bpitch/i.test(text)) {
-    return { answer: "Pitching is not recorded for that ball.", kind: "unrecorded" };
+    if (!snap.lastBall) return { answer: "No ball has been bowled yet.", kind: "empty" };
+    if (!pitchTag) return { answer: "Pitching is not recorded for this ball.", kind: "unrecorded" };
+    return { answer: `Pitched: ${pitchLabel(pitchTag)}.`, kind: "pitch" };
   }
   if (/\b(weather|crowd|fielder)\b/i.test(text) || /\b(line|length|shot)\b/i.test(text)) {
     return { answer: REFUSAL, kind: "unrecorded" };

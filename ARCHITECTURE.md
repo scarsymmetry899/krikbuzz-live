@@ -132,7 +132,7 @@ An endless loop would otherwise grow forever. After each insert the store delete
 - Extra JSON fields are allowed so the UI can render score and history from the ball message. The required `type` and `seq` fields stay present.
 - Public read of the demo match keeps contract checks simple. Writes that change the match stay admin-only.
 - Similar chases use IPL only, because adding associate T20Is pulls the target distribution down.
-- Predictions and chat return 501. Commentary and Ask are server-side in this stage.
+- Predictions and chat return 501. Commentary, Ask, recap and pitch tags are live.
 
 ## Commentary
 
@@ -146,7 +146,7 @@ Ask parses the player or team and the metric in code, then answers from balls al
 
 ## Match screen
 
-The design stage keeps the same API, scoring and WebSocket flow. The browser now draws the current over on a pitch strip. Balls are placed in order only. The label says they are not where the ball pitched.
+The match screen keeps the V3 pitch layout. Ball order on the strip is still the delivery order. A pitch dot and a pitching note appear only when an admin has tagged that delivery. Untagged balls say pitching not recorded. Tags live in `ball_pitch_tags` and fan out as `{ "type": "pitch_tag" }` WebSocket messages.
 
 Derived display numbers live in `client/src/matchMath.js`: balls left, runs needed, required rate, partnership, this over, and the bowler's spell. Those functions are covered by `server/test/match-math.test.js`. The score itself is still computed on the server.
 
