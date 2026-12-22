@@ -36,7 +36,7 @@ The contract paths for predictions, leaderboard, chat and ask exist and return H
 
 ## Setup
 
-Needs Node.js 22 or 24. This stage was tested on Node 22.24.0 and Node 24.24.0. Rebuilding history also needs Python 3 with `duckdb`. The app itself does not.
+Needs Node.js 22 or 24. This stage was tested on Node 22.24.0 and Node 24.24.0. Rebuilding history also needs Python 3 with `duckdb`. The app itself does not. `server/.npmrc` sets `ignore-scripts=true` so `npm ci` can use the better-sqlite3 prebuild without Python or a compiler.
 
 ```bash
 cp .env.example .env
