@@ -1,5 +1,6 @@
 const { computeMatchState, isTeamWicket, teamRuns } = require("./scoring");
 const { runsWord, ballsWord, wicketsWord } = require("./words");
+const { displayName } = require("./names");
 
 function inningsSlice(balls, innings) {
   return balls.filter((ball) => ball.delivery.innings === innings);
@@ -15,12 +16,12 @@ function biggestOver(balls) {
   return [...overs.values()].sort((a, b) => b.runs - a.runs)[0] || null;
 }
 
-function wicketsIn(balls) {
+function wicketsIn(balls, players) {
   return balls
     .filter((ball) => isTeamWicket(ball.delivery))
     .map((ball) => {
       const who = ball.delivery.playerDismissed || ball.delivery.striker;
-      return `${who}, ${ball.delivery.wicketType} off ${ball.delivery.bowler}`;
+      return `${displayName(who, players)}, ${ball.delivery.wicketType} off ${displayName(ball.delivery.bowler, players)}`;
     });
 }
 
@@ -32,7 +33,7 @@ function describeInnings(balls, label) {
   return `${label} scored ${runsWord(state.score.runs)} for ${state.score.wickets} from ${ballsWord(balls.length)}`;
 }
 
-function recapSince(balls, since, targetRuns = 156) {
+function recapSince(balls, since, targetRuns = 156, players = []) {
   const missed = balls.filter((ball) => ball.seq > since);
   if (!missed.length) {
     return { text: "While you were away, no new ball was bowled." };
@@ -72,7 +73,7 @@ function recapSince(balls, since, targetRuns = 156) {
     );
   }
 
-  const fallen = wicketsIn(focus);
+  const fallen = wicketsIn(focus, players);
   if (fallen.length && fallen.length <= 3) {
     parts.push(`${fallen.join(". ")}.`);
   } else if (fallen.length > 3) {

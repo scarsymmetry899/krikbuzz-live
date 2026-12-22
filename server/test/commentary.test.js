@@ -44,7 +44,7 @@ describe("commentary", () => {
       await commentary.schedule(ball, null);
       const stored = commentary.get("demo", ball.seq);
       assert.ok(stored?.text);
-      assert.match(stored.text, / to | takes | hits | is out |No run /);
+      assert.match(stored.text, / to | takes | hits | is out |No run |single|Dot ball|does not score|Two runs|gets a single/);
       assert.equal(validateLine(stored.text, stored.facts, knownNames).ok, true);
       assert.doesNotMatch(stored.text, /\b1 balls\b|\b0 times\b|\bbowls to\b/);
       if (previousShape) assert.notEqual(stored.facts.leadKind, previousShape);
@@ -107,6 +107,32 @@ describe("commentary quality", () => {
     assert.ok(historyShare >= 0.25 && historyShare <= 0.4, `history share ${historyShare}`);
     assert.ok(rateShare <= 0.25, `rate share ${rateShare}`);
   });
+
+  it("does not call a boundary slow and varies the stock leads", () => {
+    const liveDb = openLiveDb();
+    const history = createHistory(openHistoryDb());
+    const matchStore = createMatchStore(liveDb, loadDemoMatch(), history);
+    const commentary = createCommentary({ liveDb, history, matchStore, provider: { name: "none" } });
+    let singles = 0;
+    let dots = 0;
+    let began = 0;
+    for (const ballNo of [161, 180, 184, 200, 207, 212, 217]) {
+      const text = commentary.lineForIndex(ballNo - 1).written.text;
+      assert.doesNotMatch(text, /less than a run a ball/);
+      assert.match(text, /required rate|chase still needs/);
+    }
+    const halfway = commentary.lineForIndex(184).written.text;
+    assert.match(halfway, /Before today, in \d+ similar IPL chases/);
+    for (let i = 0; i < 233; i += 1) {
+      const text = commentary.lineForIndex(i).written.text;
+      if (/, 1 run\./.test(text)) singles += 1;
+      if (/, no run\./.test(text)) dots += 1;
+      if (/under the 7\.8 an over they began with/.test(text)) began += 1;
+    }
+    assert.ok(singles < 40, `single leads ${singles}`);
+    assert.ok(dots < 30, `dot leads ${dots}`);
+    assert.equal(began, 0);
+  });
 });
 
 describe("validator", () => {
@@ -140,6 +166,27 @@ describe("validator", () => {
     assert.equal(validateLine("K Rabada scored 131 from 91 balls against V Kohli.", facts, names).ok, false);
     assert.equal(validateLine("V Kohli drove the ball on a good length.", facts, names).ok, false);
     assert.equal(validateLine("The baseline score is fine for V Kohli.", facts, names).ok, true);
+  });
+
+  it("rejects the Gemini lines that slipped past digit checks", () => {
+    const ball = {
+      ...facts,
+      batterRunsBefore: 4,
+      eventKind: "four",
+      dotsInARow: 0,
+      score: { wickets: 3 },
+      allowedNumbers: ["91", "131", "5", "4", "1", "0", "6"],
+    };
+    assert.equal(validateLine("Sindhu is zero from one ball.", { ...ball, allowedNumbers: ["4"] }, names).ok, false);
+    assert.equal(validateLine("Sundar is four from six balls.", { ...ball, allowedNumbers: ["12", "8"] }, names).ok, false);
+    assert.equal(validateLine("The over yielded six runs.", { ...ball, allowedNumbers: ["4"] }, names).ok, false);
+    assert.equal(validateLine("Mumbai need 40 from 30 balls.", ball, names).ok, false);
+    assert.equal(validateLine("Mumbai Indians need 40 from 30 balls.", ball, names).ok, false);
+    assert.equal(validateLine("The stand is {STAND_RUNS} from 8 balls.", ball, names).ok, false);
+    assert.equal(validateLine("Kohli is off the mark.", ball, names).ok, false);
+    assert.equal(validateLine("Two dots in a row.", ball, names).ok, false);
+    assert.equal(validateLine("Before today, in T20 cricket, Kohli scored 131.", ball, names).ok, false);
+    assert.equal(validateLine("V Kohli scored 131 from 91 balls against K Rabada.", ball, names).ok, true);
   });
 
   it("keeps placeholders so a rephrase cannot change a number", () => {

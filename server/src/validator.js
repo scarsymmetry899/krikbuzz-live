@@ -50,6 +50,10 @@ const WORD_NUMBERS = {
   eighty: 80,
   ninety: 90,
   hundred: 100,
+  single: 1,
+  double: 2,
+  couple: 2,
+  pair: 2,
 };
 
 function bannedHit(text, phrase) {
@@ -65,15 +69,29 @@ function normalizeNumberWords(text) {
   value = value.replace(/\b(one|two|three|four|five|six|seven|eight|nine)\s+hundred\b/g, (_, n) => {
     return String(WORD_NUMBERS[n] * 100);
   });
+  value = value.replace(/\b(four|six)\b(?=\s+(from|off|for|runs?|balls?|wickets?|times|overs?))/g, (word) => String(WORD_NUMBERS[word]));
+  value = value.replace(/\b(is|was|on)\s+(four|six)\b/g, (_, verb, word) => `${verb} ${WORD_NUMBERS[word]}`);
   for (const [word, number] of Object.entries(WORD_NUMBERS)) {
-    if (word === "four" || word === "six") {
-      value = value.replace(new RegExp(`\\b${word}\\b(?=\\s+(runs?|balls?|wickets?|times|overs?))`, "g"), String(number));
-      continue;
-    }
+    if (word === "four" || word === "six") continue;
     value = value.replace(new RegExp(`\\b${word}\\b`, "g"), String(number));
   }
   return value;
 }
+
+const OTHER_TEAMS = [
+  "mumbai indians",
+  "mumbai",
+  "chennai super kings",
+  "chennai",
+  "kolkata knight riders",
+  "kolkata",
+  "rajasthan royals",
+  "sunrisers hyderabad",
+  "delhi capitals",
+  "punjab kings",
+  "lucknow super giants",
+  "lucknow",
+];
 
 function numbersIn(text) {
   return [...normalizeNumberWords(text).matchAll(/\d+(?:\.\d+)?/g)].map((match) => match[0]);
@@ -88,6 +106,29 @@ function validateLine(text, facts, knownNames) {
   const line = String(text || "").trim();
   if (!line) return { ok: false, reason: "empty" };
   if (line.length > 420) return { ok: false, reason: "too long" };
+  if (/[{}]/.test(line)) return { ok: false, reason: "placeholder" };
+
+  const lower = line.toLowerCase();
+  for (const team of OTHER_TEAMS) {
+    if (new RegExp(`\\b${team}\\b`, "i").test(line)) return { ok: false, reason: `team:${team}` };
+  }
+  if (/\bin t20 cricket\b/i.test(line) || /\bacross t20\b/i.test(line)) {
+    return { ok: false, reason: "scope" };
+  }
+  if (/\boff the mark\b/i.test(line) && Number(facts.batterRunsBefore || 0) > 0) {
+    return { ok: false, reason: "off the mark" };
+  }
+  const down = lower.match(/\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+down\b/);
+  if (down) {
+    const spoken = WORD_NUMBERS[down[1]] ?? Number(down[1]);
+    const wickets = facts.score ? Number(facts.score.wickets) : null;
+    if (wickets == null || spoken !== wickets) return { ok: false, reason: "wickets down" };
+  }
+  if (/\b(in a row|consecutive|back-to-back|back to back)\b/i.test(line)) {
+    const dots = Number(facts.dotsInARow || 0);
+    const dotClaim = /\bdots?\b/i.test(line);
+    if (!dotClaim || dots < 2) return { ok: false, reason: "streak" };
+  }
   for (const word of BANNED) {
     if (bannedHit(line, word)) return { ok: false, reason: `banned:${word}` };
   }

@@ -55,7 +55,7 @@ function groundLink(facts, players) {
 function similarLink(facts) {
   const row = facts.similarChases;
   if (!row || !row.situations) return "";
-  return `In ${row.situations} similar IPL chases, the chasing side won ${row.won} and lost ${row.lost}. That is a record, not a prediction.`;
+  return `Before today, in ${row.situations} similar IPL chases, the chasing side won ${row.won} and lost ${row.lost}. That is a record, not a prediction.`;
 }
 
 function rateMeaning(facts) {
@@ -63,9 +63,20 @@ function rateMeaning(facts) {
   if (!after || after.requiredRate == null) return "";
   const now = Number(rate1(after.requiredRate));
   const start = facts.startChaseRate;
+  const boundary = facts.eventKind === "four" || facts.eventKind === "six";
+  if (boundary) {
+    return `The chase still needs ${after.needed} from ${after.ballsLeft} balls, and the required rate is ${rate1(now)}.`;
+  }
   if (now === Number(rate1(start))) return `The required rate is still ${rate1(start)} an over.`;
-  if (now < 6) return `That is less than a run a ball, and under the ${rate1(start)} an over they began with.`;
-  if (now < start) return `The required rate is ${rate1(now)}, under the ${rate1(start)} an over they began with.`;
+  if (now < 6) return `The required rate is now ${rate1(now)}, less than a run a ball.`;
+  if (now < start) {
+    const variants = [
+      `The required rate is ${rate1(now)}, below the ${rate1(start)} they needed at the start.`,
+      `They now need ${rate1(now)} an over, down from ${rate1(start)} at the start of the chase.`,
+      `The asking rate is ${rate1(now)}, easier than the ${rate1(start)} at the start.`,
+    ];
+    return variants[facts.deliveryIndex % variants.length];
+  }
   return `The required rate is ${rate1(now)}, above the ${rate1(start)} an over they began with.`;
 }
 
@@ -86,6 +97,8 @@ function lead(facts, players, previous) {
   } else if (kind === "dot") {
     options.push(`${bowler} to ${batter}, no run.`);
     options.push(`No run for ${batter} off ${bowler}.`);
+    options.push(`${batter} does not score off ${bowler}.`);
+    options.push(`Dot ball from ${bowler} to ${batter}.`);
   } else if (kind === "wide") {
     options.push(`${bowler} to ${batter}, wide.`);
     options.push(`Wide from ${bowler} to ${batter}.`);
@@ -96,12 +109,28 @@ function lead(facts, players, previous) {
   } else if (kind === "bye") {
     options.push(`${bowler} to ${batter}, ${facts.delivery.byes === 1 ? "a bye" : `${facts.delivery.byes} byes`}.`);
   } else {
-    options.push(`${bowler} to ${batter}, ${runsWord(facts.delivery.runsOffBat)}.`);
-    options.push(`${batter} takes ${runsWord(facts.delivery.runsOffBat)} off ${bowler}.`);
+    const runs = facts.delivery.runsOffBat;
+    options.push(`${bowler} to ${batter}, ${runsWord(runs)}.`);
+    options.push(`${batter} takes ${runsWord(runs)} off ${bowler}.`);
+    if (runs === 1) {
+      options.push(`A single for ${batter} off ${bowler}.`);
+      options.push(`${batter} gets a single off ${bowler}.`);
+    } else if (runs === 2) {
+      options.push(`${batter} takes two off ${bowler}.`);
+      options.push(`Two runs for ${batter} off ${bowler}.`);
+    } else if (runs === 3) {
+      options.push(`${batter} takes three off ${bowler}.`);
+    }
   }
   const previousLead = previous.length ? previous[previous.length - 1].leadKind : null;
-  const choice = options.find((text, index) => `${kind}:${index}` !== previousLead) || options[0];
-  const leadKind = `${kind}:${options.indexOf(choice)}`;
+  const start = facts.deliveryIndex % options.length;
+  let choice = options[start];
+  let leadKind = `${kind}:${start}`;
+  if (leadKind === previousLead) {
+    const next = (start + 1) % options.length;
+    choice = options[next];
+    leadKind = `${kind}:${next}`;
+  }
   return { text: choice, leadKind };
 }
 

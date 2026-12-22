@@ -8,7 +8,7 @@ const {
 } = require("./scoring");
 const { runsWord, ballsWord, wicketsWord, oversWord, timesWord } = require("./words");
 
-const FACTS_VERSION = "3";
+const FACTS_VERSION = "4";
 const SMALL_SAMPLE = 12;
 const HISTORY_SCOPE = "IPL and men's T20 internationals before this match";
 
@@ -225,6 +225,7 @@ function buildFacts({ deliveries, deliveryIndex, history, targetRuns }) {
     hundred: Boolean(hundred),
     batterRuns: batter ? batter.runs : 0,
     batterBalls: batter ? batter.balls : 0,
+    batterRunsBefore: batter ? batter.runs - Number(delivery.runsOffBat || 0) : 0,
     dismissedName,
     dismissedRuns: dismissed ? dismissed.runs : null,
     dismissedBalls: dismissed ? dismissed.balls : null,

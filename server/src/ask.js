@@ -120,6 +120,9 @@ function answerQuestionSync({ question, snap, deliveries, players, teams, ground
   if (/\b(weather|crowd|fielder)\b/i.test(text) || /\b(line|length|shot)\b/i.test(text)) {
     return { answer: REFUSAL, kind: "unrecorded" };
   }
+  if (/\b(catch|catches|caught by|fielding|stumping count)\b/i.test(text)) {
+    return { answer: "Fielding and catch counts are not tracked in this match data.", kind: "unrecorded" };
+  }
   if (/\b(who will win|predict|prediction)\b/i.test(text)) {
     return { answer: predictionAnswer(snap, historyApi), kind: "no-prediction" };
   }
@@ -142,7 +145,7 @@ function answerQuestionSync({ question, snap, deliveries, players, teams, ground
   const named = findPlayers(text, players);
   const teamHits = findTeams(text, teams || []);
   if (named.length > 1 && !/\b(against|versus|v)\b/i.test(text)) {
-    return { answer: `Which player do you mean: ${named.map((player) => player.name).join(" or ")}?`, kind: "ambiguous" };
+    return { answer: `Which player do you mean: ${named.map((player) => displayName(player.name, players)).join(" or ")}?`, kind: "ambiguous" };
   }
 
   if (/\b(who won|winner|result|won the match)\b/i.test(text)) {
@@ -157,11 +160,11 @@ function answerQuestionSync({ question, snap, deliveries, players, teams, ground
     const bowler = right[0] || named.find((player) => player.id !== batter.id);
     const row = historyApi.pair(batter.id, bowler.id);
     if (!row || row.balls < 12) {
-      return { answer: `${batter.name} and ${bowler.name} have hardly met before this match.`, kind: "head-to-head" };
+      return { answer: `${displayName(batter.name, players)} and ${displayName(bowler.name, players)} have hardly met before this match.`, kind: "head-to-head" };
     }
     const dismissed = row.bowlerWickets === 1 ? "once" : `${row.bowlerWickets || 0} times`;
     return {
-      answer: `Before this match, ${batter.name} scored ${row.runs} from ${row.balls} balls against ${bowler.name}, and ${bowler.name} dismissed him ${dismissed}.`,
+      answer: `Before today, ${displayName(batter.name, players)} scored ${row.runs} from ${row.balls} balls against ${displayName(bowler.name, players)}, and ${displayName(bowler.name, players)} dismissed him ${dismissed}.`,
       kind: "head-to-head",
     };
   }
@@ -169,9 +172,9 @@ function answerQuestionSync({ question, snap, deliveries, players, teams, ground
   if (/\b(ahmedabad|ground|venue)\b/i.test(text)) {
     if (named.length !== 1) return { answer: "Which player do you mean for the ground record?", kind: "ambiguous" };
     const row = historyApi.atGround(named[0].id, ground);
-    if (!row) return { answer: `${named[0].name} has no recorded innings at this ground before this match.`, kind: "ground" };
+    if (!row) return { answer: `${displayName(named[0].name, players)} has no recorded innings at this ground before this match.`, kind: "ground" };
     return {
-      answer: `At this ground before this match, in IPL and men's T20 internationals, ${named[0].name} scored ${row.runs} from ${row.balls} balls.`,
+      answer: `At this ground before today, in IPL and men's T20 internationals, ${displayName(named[0].name, players)} scored ${row.runs} from ${row.balls} balls.`,
       kind: "ground",
     };
   }
@@ -181,7 +184,7 @@ function answerQuestionSync({ question, snap, deliveries, players, teams, ground
     const row = historyApi.byPhase(named[0].id, phase);
     if (!row) return { answer: REFUSAL, kind: "phase" };
     return {
-      answer: `In that phase before this match, ${named[0].name} scored ${row.runs} from ${row.balls} balls.`,
+      answer: `In that phase before today, ${displayName(named[0].name, players)} scored ${row.runs} from ${row.balls} balls.`,
       kind: "phase",
     };
   }
@@ -192,7 +195,7 @@ function answerQuestionSync({ question, snap, deliveries, players, teams, ground
     if (!rows.length) return { answer: REFUSAL, kind: "best-bowler" };
     const top = rows[0];
     return {
-      answer: `${top.name} has the most wickets, with ${wicketsWord(top.wickets)} for ${runsWord(top.runs)}.`,
+      answer: `${displayName(top.name, players)} has the most wickets, with ${wicketsWord(top.wickets)} for ${runsWord(top.runs)}.`,
       kind: "best-bowler",
     };
   }
@@ -200,7 +203,7 @@ function answerQuestionSync({ question, snap, deliveries, players, teams, ground
   if (/\b(top scorer|most runs|highest score)\b/i.test(text)) {
     const rows = battingRows(state).sort((a, b) => b.runs - a.runs);
     const top = rows[0];
-    return { answer: `${top.name} is the top scorer with ${runsWord(top.runs)}.`, kind: "top-scorer" };
+    return { answer: `${displayName(top.name, players)} is the top scorer with ${runsWord(top.runs)}.`, kind: "top-scorer" };
   }
 
   if (named.length === 1) {
@@ -209,40 +212,40 @@ function answerQuestionSync({ question, snap, deliveries, players, teams, ground
     const bowl = bowlingRows(state, "match").find((row) => row.name === player.name);
     if (/\bsixes\b/i.test(text)) {
       const sixes = bat.reduce((sum, row) => sum + row.sixes, 0);
-      if (!bat.length) return { answer: `${player.name} has not batted yet.`, kind: "sixes" };
-      return { answer: `${player.name} has hit ${sixes} sixes.`, kind: "sixes" };
+      if (!bat.length) return { answer: `${displayName(player.name, players)} has not batted yet.`, kind: "sixes" };
+      return { answer: `${displayName(player.name, players)} has hit ${sixes} sixes.`, kind: "sixes" };
     }
     if (/\bfours\b/i.test(text)) {
       const fours = bat.reduce((sum, row) => sum + row.fours, 0);
-      if (!bat.length) return { answer: `${player.name} has not batted yet.`, kind: "fours" };
-      return { answer: `${player.name} has hit ${fours} fours.`, kind: "fours" };
+      if (!bat.length) return { answer: `${displayName(player.name, players)} has not batted yet.`, kind: "fours" };
+      return { answer: `${displayName(player.name, players)} has hit ${fours} fours.`, kind: "fours" };
     }
     if (/\bstrike rate\b/i.test(text)) {
-      if (!bat.length) return { answer: `${player.name} has not batted yet.`, kind: "strike-rate" };
+      if (!bat.length) return { answer: `${displayName(player.name, players)} has not batted yet.`, kind: "strike-rate" };
       const runs = bat.reduce((sum, row) => sum + row.runs, 0);
       const balls = bat.reduce((sum, row) => sum + row.balls, 0);
       const rate = balls ? Math.round((runs * 10000) / balls) / 100 : 0;
-      return { answer: `${player.name} has a strike rate of ${rate}.`, kind: "strike-rate" };
+      return { answer: `${displayName(player.name, players)} has a strike rate of ${rate}.`, kind: "strike-rate" };
     }
     if (/\beconomy\b/i.test(text)) {
-      if (!bowl) return { answer: `${player.name} has not bowled yet.`, kind: "economy" };
+      if (!bowl) return { answer: `${displayName(player.name, players)} has not bowled yet.`, kind: "economy" };
       const overs = `${Math.floor(bowl.legalBalls / 6)}.${bowl.legalBalls % 6}`;
       return { answer: `${displayName(player.name, players)} has an economy of ${bowl.economy}, from ${bowl.runs} runs in ${overs} overs.`, kind: "economy" };
     }
     if (/\bwickets?\b/i.test(text)) {
-      if (!bowl) return { answer: `${player.name} has not bowled yet.`, kind: "wickets" };
-      return { answer: `${player.name} has ${wicketsWord(bowl.wickets)}.`, kind: "wickets" };
+      if (!bowl) return { answer: `${displayName(player.name, players)} has not bowled yet.`, kind: "wickets" };
+      return { answer: `${displayName(player.name, players)} has ${wicketsWord(bowl.wickets)}.`, kind: "wickets" };
     }
     if (/\bballs\b/i.test(text) && !/\bruns\b/i.test(text)) {
-      if (!bat.length) return { answer: `${player.name} has not batted yet.`, kind: "balls" };
+      if (!bat.length) return { answer: `${displayName(player.name, players)} has not batted yet.`, kind: "balls" };
       const balls = bat.reduce((sum, row) => sum + row.balls, 0);
-      return { answer: `${player.name} has faced ${ballsWord(balls)}.`, kind: "balls" };
+      return { answer: `${displayName(player.name, players)} has faced ${ballsWord(balls)}.`, kind: "balls" };
     }
     if (/\b(runs?|scored|score)\b/i.test(text)) {
-      if (!bat.length) return { answer: `${player.name} has not batted yet.`, kind: "runs" };
+      if (!bat.length) return { answer: `${displayName(player.name, players)} has not batted yet.`, kind: "runs" };
       const runs = bat.reduce((sum, row) => sum + row.runs, 0);
       const balls = bat.reduce((sum, row) => sum + row.balls, 0);
-      return { answer: `${player.name} has scored ${runsWord(runs)} from ${ballsWord(balls)}.`, kind: "runs" };
+      return { answer: `${displayName(player.name, players)} has scored ${runsWord(runs)} from ${ballsWord(balls)}.`, kind: "runs" };
     }
   }
 
@@ -279,15 +282,34 @@ function answerQuestionSync({ question, snap, deliveries, players, teams, ground
     };
   }
 
-  return { answer: "I can answer that from the scorecard or the history.", kind: "help", suggestions: suggestionsFor(snap) };
+  return { answer: "That question is not something this match data can answer.", kind: "help", suggestions: suggestionsFor(snap, text) };
 }
 
-function suggestionsFor(snap) {
-  if (!snap.lastBall) return ["What is the score?", "What does lbw mean?", "Who is the top scorer?"];
-  if (snap.currentInnings === 2 && snap.score.runs < snap.targetRuns) {
-    return ["How many runs are needed?", "What is the score?", "Who is the top scorer?"];
+function suggestionsFor(snap, question = "") {
+  const pools = [];
+  if (!snap.lastBall) {
+    pools.push(["What is the score?", "What does lbw mean?", "Who is the top scorer?", "What does a wide mean?"]);
+  } else if (snap.currentInnings === 2 && snap.score.runs < (snap.targetRuns || 156)) {
+    pools.push([
+      "How many runs are needed?",
+      "What is the required rate?",
+      "What is the partnership?",
+      "Who is the top scorer?",
+      "What is the score?",
+      "How many balls are left?",
+    ]);
+  } else if (snap.currentInnings === 2) {
+    pools.push(["Who won the match?", "Who is the top scorer?", "What is the score?", "Who has the most wickets?"]);
+  } else {
+    pools.push(["What is the score?", "Who is the top scorer?", "What is the partnership?", "Who has the most wickets?", "What does lbw mean?"]);
   }
-  return ["What is the score?", "Who is the top scorer?", "Who won the match?"];
+  const pool = pools[0];
+  const start = Math.abs([...String(question)].reduce((sum, ch) => sum + ch.charCodeAt(0), snap.score?.legalBalls || 0)) % pool.length;
+  const picked = [];
+  for (let i = 0; i < pool.length && picked.length < 3; i += 1) {
+    picked.push(pool[(start + i) % pool.length]);
+  }
+  return picked;
 }
 
 function predictionAnswer(snap, historyApi) {
@@ -307,9 +329,9 @@ async function answerQuestion(args) {
   const computed = answerQuestionSync(args);
   const provider = args.provider;
   if (!provider || provider.name === "none") {
-    return { answer: computed.answer, source: "code", kind: computed.kind, suggestions: computed.suggestions || suggestionsFor(args.snap) };
+    return { answer: computed.answer, source: "code", kind: computed.kind, suggestions: computed.suggestions || suggestionsFor(args.snap, args.question) };
   }
-  return { answer: computed.answer, source: "code", kind: computed.kind, suggestions: computed.suggestions || suggestionsFor(args.snap) };
+  return { answer: computed.answer, source: "code", kind: computed.kind, suggestions: computed.suggestions || suggestionsFor(args.snap, args.question) };
 }
 
 module.exports = { answerQuestion, answerQuestionSync, REFUSAL, HELP, GLOSSARY, findPlayers };

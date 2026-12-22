@@ -92,8 +92,9 @@ describe("ask and recap", () => {
 
       const bestAnswer = await ask("Who has the most wickets?");
       assert.match(bestAnswer, new RegExp(`\\b${bestCount} wicket`));
-      const namedBest = Object.entries(wickets).find(([name]) => bestAnswer.includes(name));
+      const namedBest = Object.entries(wickets).find(([name]) => bestAnswer.includes(name) || bestAnswer.includes(name.split(" ").at(-1)));
       assert.ok(namedBest);
+      assert.doesNotMatch(bestAnswer, /\b[A-Z]{1,3} [A-Z]/);
       assert.equal(namedBest[1], bestCount);
       asked += 1;
 
@@ -130,7 +131,8 @@ describe("ask and recap", () => {
     const end = computeMatchState(demo.deliveries);
     assert.equal(end.innings[0].batting.find((row) => row.name === "Shubman Gill").runs, 10);
     assert.equal(end.innings[1].batting.find((row) => row.name === "V Kohli").sixes, 3);
-    assert.match(await ask("Who is the top scorer?"), /V Kohli/);
+    assert.match(await ask("Who is the top scorer?"), /Kohli/);
+    assert.doesNotMatch(await ask("Who is the top scorer?"), /V Kohli/);
     assert.match(await ask("How many fours has Kohli hit?"), /9 fours/);
     assert.match(await ask("What is Rashid Khan's economy?"), /6.25/);
     assert.match(await ask("How many wickets does Rasikh Salam have?"), /3 wickets/);
@@ -141,6 +143,18 @@ describe("ask and recap", () => {
     assert.match(await ask("Did Kohli get out?"), /not out, on 75/);
     assert.match(await ask("Where did the last ball pitch?"), /Pitching is not recorded/);
     assert.match(await ask("Who will win?"), /do not predict/i);
+    assert.match(await ask("How many catches did Kohli take?"), /catch counts are not tracked/i);
+    const joke = await fetch(base + "/api/matches/demo/ask", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ question: "Tell me a joke" }),
+    }).then((res) => res.json());
+    const other = await fetch(base + "/api/matches/demo/ask", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ question: "What is the airspeed of a swallow?" }),
+    }).then((res) => res.json());
+    assert.notDeepEqual(joke.suggestions, other.suggestions);
     const refused = await fetch(base + "/api/matches/demo/ask", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -159,7 +173,8 @@ describe("ask and recap", () => {
     assert.doesNotMatch(full.text, /need 0/);
     assert.doesNotMatch(full.text, /233 balls, 161 runs/);
 
-    const mid = recapSince(balls.filter((ball) => ball.seq <= 151), 140, demo.targetRuns);
+    const mid = recapSince(balls.filter((ball) => ball.seq <= 151), 140, demo.targetRuns, demo.players);
+    assert.doesNotMatch(mid.text, /\bVR Iyer\b|\bTH David\b|\bV Kohli\b/);
     assert.match(mid.text, /While you were away/);
     assert.match(mid.text, /wicket/);
 

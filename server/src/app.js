@@ -150,7 +150,7 @@ function createApp({ liveDb, matchStore, history, commentary, provider }) {
       return res.status(400).json({ error: "since must be a non-negative integer" });
     }
     const balls = matchStore.listBallsSince("demo", 0);
-    res.json(recapSince(balls, since, matchStore.demoMatch.targetRuns));
+    res.json(recapSince(balls, since, matchStore.demoMatch.targetRuns, matchStore.demoMatch.players));
   });
 
   // Later stages: predictions, chat, ask. Documented as not built.
