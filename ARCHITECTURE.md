@@ -136,11 +136,13 @@ An endless loop would otherwise grow forever. After each insert the store delete
 
 ## Commentary
 
-The ball is written and broadcast before any commentary work. Facts are computed in `server/src/facts.js` from the current loop and the history database. A validator rejects a line with a number, player name, or banned unrecorded detail that is not in those facts. The fallback line is written in code.
+The ball is written and broadcast before any commentary work. Facts for a delivery are a pure function of the delivery index: the same 233 balls always produce the same facts, even after a restart.
 
-Cache key: delivery index plus facts version. The replay repeats the same deliveries, so loop 2 reads the cache.
+Code writes the finished commentary line first. If an AI key is present, the model is asked to rephrase that line after names and numbers have been replaced with placeholders such as `{P0}` and `{N1}`. Code then puts the real names and numbers back. The model cannot change a figure, because it never sees the figure. This is safer than asking the model to write from a fact list and then checking the result.
 
-Ask never lets the model choose a number. Code classifies the question and computes the answer. The model may only reword that answer, and the same validator applies.
+Only a validated AI line is cached, keyed by delivery index and facts version. A fallback line is shown immediately and is not cached, so a later loop can try the AI again within the rate limit. A background prewarm fills the cache before those balls are bowled. `npm run seed:commentary` writes `data/commentary_seed.json` when a key is available. The seed file contains lines only, never the key.
+
+Ask parses the player or team and the metric in code, then answers from balls already bowled. If the question is ambiguous or not understood, it asks which player or says what it can answer.
 
 ## What breaks first at 100,000 fans
 

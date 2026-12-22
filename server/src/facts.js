@@ -1,7 +1,16 @@
-const { computeMatchState, isLegalDelivery, isTeamWicket, teamRuns, bowlerRuns } = require("./scoring");
+const {
+  computeMatchState,
+  isLegalDelivery,
+  isTeamWicket,
+  isBowlerWicket,
+  teamRuns,
+  bowlerRuns,
+} = require("./scoring");
+const { runsWord, ballsWord, wicketsWord, oversWord, timesWord } = require("./words");
 
-const FACTS_VERSION = "1";
+const FACTS_VERSION = "2";
 const SMALL_SAMPLE = 12;
+const HISTORY_SCOPE = "IPL and men's T20 internationals before this match";
 
 function phaseName(overNo) {
   if (overNo <= 5) return "powerplay";
@@ -18,10 +27,40 @@ function requiredRate(needed, left) {
   return Math.round((needed / left) * 600) / 100;
 }
 
+function chaseOf(score, targetRuns) {
+  if (!score) return null;
+  const needed = Math.max(0, targetRuns - score.runs);
+  const left = ballsLeft(score.legalBalls);
+  return {
+    needed,
+    ballsLeft: left,
+    requiredRate: requiredRate(needed, left),
+    target: targetRuns,
+  };
+}
+
 function partnership(deliveries) {
-  if (!deliveries.length) return null;
+  if (!deliveries.length) return { runs: 0, balls: 0 };
   const innings = deliveries[deliveries.length - 1].innings;
   const balls = deliveries.filter((ball) => ball.innings === innings);
+  let start = 0;
+  for (let i = 0; i < balls.length; i += 1) {
+    if (isTeamWicket(balls[i])) start = i + 1;
+  }
+  let runs = 0;
+  let faced = 0;
+  for (const ball of balls.slice(start)) {
+    runs += teamRuns(ball);
+    if (isLegalDelivery(ball)) faced += 1;
+  }
+  return { runs, balls: faced };
+}
+
+function partnershipBefore(deliveries) {
+  if (deliveries.length < 2) return { runs: 0, balls: 0 };
+  const previous = deliveries.slice(0, -1);
+  const innings = deliveries[deliveries.length - 1].innings;
+  const balls = previous.filter((ball) => ball.innings === innings);
   let start = 0;
   for (let i = 0; i < balls.length; i += 1) {
     if (isTeamWicket(balls[i])) start = i + 1;
@@ -36,189 +75,204 @@ function partnership(deliveries) {
   return { runs, balls: faced };
 }
 
-function spell(deliveries, bowler) {
-  const innings = deliveries[deliveries.length - 1].innings;
-  let runs = 0;
-  let wickets = 0;
-  let legal = 0;
-  const overs = new Set();
-  for (const ball of deliveries) {
-    if (ball.innings !== innings || ball.bowler !== bowler) continue;
-    runs += bowlerRuns(ball);
-    if (isLegalDelivery(ball)) legal += 1;
-    overs.add(ball.overNo);
-    if (ball.wicketType && ["bowled", "caught", "caught and bowled", "lbw", "stumped", "hit wicket"].includes(ball.wicketType)) {
-      wickets += 1;
-    }
-  }
-  return { overs: overs.size, legalBalls: legal, runs, wickets };
-}
-
-function lastBallLabels(deliveries) {
-  return deliveries.slice(-6).map((ball) => {
-    if (ball.wicketType) return "wicket";
-    if (ball.wides) return "wide";
-    if (ball.noballs) return "no-ball";
-    return String(teamRuns(ball));
-  });
-}
-
-function batterRuns(state, name) {
+function batterCard(state, name) {
   for (const innings of state.innings) {
     const row = innings.batting.find((batter) => batter.name === name);
-    if (row) return row.runs;
+    if (row) return row;
   }
-  return 0;
+  return null;
 }
 
-function buildFacts({ delivery, deliveries, deliveryIndex, history, targetRuns, previousFactIds }) {
+function bowlerCard(state, name) {
+  const innings = state.innings[state.innings.length - 1];
+  return innings?.bowling.find((bowler) => bowler.name === name) || null;
+}
+
+function dotsInARow(deliveries) {
+  let count = 0;
+  const innings = deliveries[deliveries.length - 1].innings;
+  for (let i = deliveries.length - 1; i >= 0; i -= 1) {
+    const ball = deliveries[i];
+    if (ball.innings !== innings) break;
+    if (!isLegalDelivery(ball)) continue;
+    if (teamRuns(ball) !== 0 || isTeamWicket(ball)) break;
+    count += 1;
+  }
+  return count;
+}
+
+function overSummary(deliveries) {
+  const last = deliveries[deliveries.length - 1];
+  if (!isLegalDelivery(last)) return null;
   const state = computeMatchState(deliveries);
-  const score = state.score;
-  const chase =
-    delivery.innings === 2
-      ? {
-          needed: Math.max(0, targetRuns - score.runs),
-          ballsLeft: ballsLeft(score.legalBalls),
-          requiredRate: requiredRate(Math.max(0, targetRuns - score.runs), ballsLeft(score.legalBalls)),
-          target: targetRuns,
-        }
-      : null;
-  const h2h = history.batterVsBowler;
-  const facts = [];
+  if (state.score.legalBalls % 6 !== 0) return null;
+  const balls = deliveries.filter((ball) => ball.innings === last.innings && ball.overNo === last.overNo);
+  let runs = 0;
+  let wickets = 0;
+  for (const ball of balls) {
+    runs += teamRuns(ball);
+    if (isTeamWicket(ball)) wickets += 1;
+  }
+  return { overNumber: last.overNo + 1, runs, wickets, balls: balls.length };
+}
 
-  facts.push({
-    id: "event",
-    text: eventText(delivery),
-  });
-  facts.push({
-    id: "score",
-    text: `${score.battingTeam} are ${score.runs} for ${score.wickets} after ${score.overs} overs.`,
-  });
-  if (chase) {
-    facts.push({
-      id: "chase",
-      text: `${score.battingTeam} need ${chase.needed} from ${chase.ballsLeft} balls, required rate ${chase.requiredRate}.`,
-    });
-  }
-  const stand = partnership(deliveries);
-  if (stand) {
-    facts.push({
-      id: "partnership",
-      text: `The partnership is ${stand.runs} from ${stand.balls} balls.`,
-    });
-  }
-  const bowlerSpell = spell(deliveries, delivery.bowler);
-  facts.push({
-    id: "spell",
-    text: `${delivery.bowler} has bowled ${bowlerSpell.overs} over${bowlerSpell.overs === 1 ? "" : "s"} in this innings for ${bowlerSpell.runs} runs and ${bowlerSpell.wickets} wicket${bowlerSpell.wickets === 1 ? "" : "s"}.`,
-  });
-  facts.push({
-    id: "phase",
-    text: `This ball is in the ${phaseName(delivery.overNo)}.`,
-  });
-  const recent = lastBallLabels(deliveries);
-  facts.push({
-    id: "recent",
-    text: `The last balls in this innings read ${recent.join(", ")}.`,
-  });
-  const runsNow = batterRuns(state, delivery.striker);
-  const runsBefore = runsNow - Number(delivery.runsOffBat || 0);
-  if (runsBefore < 50 && runsNow >= 50) {
-    facts.push({ id: "fifty", text: `${delivery.striker} has reached 50.` });
-  } else if (runsBefore < 100 && runsNow >= 100) {
-    facts.push({ id: "hundred", text: `${delivery.striker} has reached 100.` });
-  }
-
-  if (!h2h || h2h.balls < SMALL_SAMPLE) {
-    facts.push({
-      id: "h2h-small",
-      text: `${delivery.striker} and ${delivery.bowler} have hardly met before this match.`,
-    });
-  } else {
-    facts.push({
-      id: "h2h",
-      text: `Before this match, ${delivery.striker} scored ${h2h.runs} from ${h2h.balls} balls against ${delivery.bowler}, and ${delivery.bowler} dismissed him ${h2h.bowlerWickets ?? 0} time${(h2h.bowlerWickets ?? 0) === 1 ? "" : "s"}.`,
-    });
-  }
-  if (history.batterAtGround) {
-    const ground = history.batterAtGround;
-    facts.push({
-      id: "ground",
-      text: `At this ground before this match, ${delivery.striker} scored ${ground.runs} from ${ground.balls} balls.`,
-    });
-  }
-  if (history.batterByPhase) {
-    const phase = history.batterByPhase;
-    facts.push({
-      id: "batter-phase",
-      text: `In the ${phaseName(delivery.overNo)} before this match, ${delivery.striker} scored ${phase.runs} from ${phase.balls} balls.`,
-    });
-  }
-  if (history.similarChases && history.similarChases.situations > 0) {
-    const chaseRecord = history.similarChases;
-    facts.push({
-      id: "similar",
-      text: `In ${chaseRecord.situations} past IPL chases in a similar position, the chasing side won ${chaseRecord.won} and lost ${chaseRecord.lost}. That is a record, not a prediction.`,
-    });
-  }
-
-  const previous = new Set(previousFactIds || []);
-  const priority = {
-    event: 100,
-    fifty: 90,
-    hundred: 90,
-    chase: 80,
-    h2h: 75,
-    "h2h-small": 40,
-    similar: 70,
-    spell: 60,
-    partnership: 55,
-    score: 50,
-    ground: 45,
-    "batter-phase": 42,
-    phase: 30,
-    recent: 25,
-  };
-  const ranked = facts
-    .filter((fact) => fact.id === "event" || !previous.has(fact.id))
-    .sort((a, b) => (priority[b.id] || 0) - (priority[a.id] || 0));
-  const chosen = ranked.slice(0, 4);
-  if (!chosen.some((fact) => fact.id === "event")) chosen.unshift(facts[0]);
-
-  const allowedNames = new Set(
-    [delivery.striker, delivery.bowler, delivery.nonStriker, delivery.playerDismissed, score.battingTeam, score.bowlingTeam].filter(Boolean)
+function newBatterFirstBall(deliveries) {
+  const last = deliveries[deliveries.length - 1];
+  const earlier = deliveries.filter(
+    (ball) => ball.innings === last.innings && (ball.striker === last.striker || ball.nonStriker === last.striker)
   );
-  const allowedNumbers = new Set();
-  const blob = chosen.map((fact) => fact.text).join(" ");
-  for (const match of blob.matchAll(/\d+(?:\.\d+)?/g)) allowedNumbers.add(match[0]);
+  return earlier.length === 1 && last.striker === deliveries[deliveries.length - 1].striker;
+}
+
+function eventKind(delivery) {
+  if (delivery.wicketType) return "wicket";
+  if (delivery.wides) return "wide";
+  if (delivery.noballs) return "noball";
+  if (delivery.byes) return "bye";
+  if (delivery.legbyes) return "legbye";
+  if (Number(delivery.runsOffBat) === 0) return "dot";
+  if (Number(delivery.runsOffBat) === 4) return "four";
+  if (Number(delivery.runsOffBat) === 6) return "six";
+  return "runs";
+}
+
+function eventPhrase(delivery) {
+  const kind = eventKind(delivery);
+  if (kind === "wicket") {
+    const who = delivery.playerDismissed || delivery.striker;
+    return `${who} is out, ${delivery.wicketType}`;
+  }
+  if (kind === "wide") return "wide";
+  if (kind === "noball") return "no-ball";
+  if (kind === "bye") return `${runsWord(delivery.byes)} byes`;
+  if (kind === "legbye") return `${runsWord(delivery.legbyes)} leg byes`;
+  if (kind === "dot") return "no run";
+  if (kind === "four") return "four";
+  if (kind === "six") return "six";
+  return runsWord(delivery.runsOffBat);
+}
+
+function buildFacts({ deliveries, deliveryIndex, history, targetRuns }) {
+  const delivery = deliveries[deliveries.length - 1];
+  const beforeDeliveries = deliveries.slice(0, -1);
+  const before = beforeDeliveries.length ? computeMatchState(beforeDeliveries) : null;
+  const after = computeMatchState(deliveries);
+  const score = after.score;
+  const chaseBefore =
+    delivery.innings === 2 && before ? chaseOf(before.score, targetRuns) : delivery.innings === 2 ? chaseOf({ runs: 0, legalBalls: 0 }, targetRuns) : null;
+  const chaseAfter = delivery.innings === 2 ? chaseOf(score, targetRuns) : null;
+  const batter = batterCard(after, delivery.striker);
+  const dismissedName = delivery.playerDismissed || (delivery.wicketType ? delivery.striker : null);
+  const dismissed = dismissedName ? batterCard(after, dismissedName) : null;
+  const spell = bowlerCard(after, delivery.bowler);
+  const inningsBalls = deliveries.filter((ball) => ball.innings === delivery.innings);
+  const firstBallOfMatch = deliveryIndex === 0;
+  const firstBallOfInnings = inningsBalls.length === 1;
+  const inningsClosed = delivery.innings === 1 && score.legalBalls >= 120;
+  const allOut = score.wickets >= 10;
+  const firstInningsDone = delivery.innings === 1 && (inningsClosed || allOut);
+  const matchWon = Boolean(chaseAfter && chaseAfter.needed === 0);
+  const fifty = batter && batter.runs >= 50 && batter.runs - Number(delivery.runsOffBat || 0) < 50;
+  const hundred = batter && batter.runs >= 100 && batter.runs - Number(delivery.runsOffBat || 0) < 100;
+  const h2h = history?.batterVsBowler || null;
+  const ground = history?.batterAtGround || null;
+  const phase = history?.batterByPhase || null;
+
+  const bindings = [];
+  function bind(id, text, names, numbers) {
+    bindings.push({ id, text, names: names.filter(Boolean), numbers: numbers.map(String) });
+    return { id, text };
+  }
+
+  const facts = [];
+  facts.push(
+    bind(
+      "event",
+      `${delivery.bowler} to ${delivery.striker}, ${eventPhrase(delivery)}.`,
+      [delivery.bowler, delivery.striker, dismissedName],
+      [delivery.runsOffBat, delivery.wides, delivery.noballs, delivery.byes, delivery.legbyes].filter((n) => Number(n) > 0)
+    )
+  );
+  facts.push(
+    bind(
+      "score",
+      `${score.battingTeam} are ${score.runs} for ${score.wickets} after ${score.overs} overs.`,
+      [score.battingTeam],
+      [score.runs, score.wickets, score.overs]
+    )
+  );
 
   return {
     version: FACTS_VERSION,
     deliveryIndex,
+    delivery,
     bowler: delivery.bowler,
     batter: delivery.striker,
-    facts: chosen,
-    factIds: chosen.map((fact) => fact.id),
-    allowedNames: [...allowedNames],
-    allowedNumbers: [...allowedNumbers],
+    nonStriker: delivery.nonStriker,
+    eventKind: eventKind(delivery),
+    eventPhrase: eventPhrase(delivery),
+    firstBallOfMatch,
+    firstBallOfInnings,
+    newBatterFirstBall: newBatterFirstBall(deliveries),
+    fifty: Boolean(fifty),
+    hundred: Boolean(hundred),
+    batterRuns: batter ? batter.runs : 0,
+    batterBalls: batter ? batter.balls : 0,
+    dismissedName,
+    dismissedRuns: dismissed ? dismissed.runs : null,
+    dismissedBalls: dismissed ? dismissed.balls : null,
+    partnershipBefore: partnershipBefore(deliveries),
     score,
-    chase,
+    scoreBefore: before ? before.score : null,
+    chaseBefore,
+    chaseAfter,
+    dotsInARow: dotsInARow(deliveries),
+    over: overSummary(deliveries),
+    firstInningsDone,
+    targetSet: firstInningsDone ? score.runs + 1 : null,
+    matchWon,
+    wicketsLeft: matchWon ? 10 - score.wickets : null,
+    ballsLeft: chaseAfter ? chaseAfter.ballsLeft : ballsLeft(score.legalBalls),
+    spell: spell
+      ? { overs: spell.overs, runs: spell.runs, wickets: spell.wickets, legalBalls: spell.legalBalls }
+      : null,
+    h2h,
+    ground,
+    phaseSample: phase,
+    phaseName: phaseName(delivery.overNo),
+    similarChases: history?.similarChases || null,
+    historyScope: HISTORY_SCOPE,
+    facts,
+    bindings,
+    allowedNames: [
+      delivery.striker,
+      delivery.bowler,
+      delivery.nonStriker,
+      dismissedName,
+      score.battingTeam,
+      score.bowlingTeam,
+    ].filter(Boolean),
+    allowedNumbers: [],
+    smallSample: SMALL_SAMPLE,
   };
 }
 
-function eventText(delivery) {
-  if (delivery.wicketType) {
-    return `${delivery.bowler} to ${delivery.striker}: ${delivery.playerDismissed || delivery.striker} is out, ${delivery.wicketType}.`;
-  }
-  if (delivery.wides) return `${delivery.bowler} to ${delivery.striker}: wide.`;
-  if (delivery.noballs) return `${delivery.bowler} to ${delivery.striker}: no-ball.`;
-  if (delivery.byes) return `${delivery.bowler} to ${delivery.striker}: ${delivery.byes} byes.`;
-  if (delivery.legbyes) return `${delivery.bowler} to ${delivery.striker}: ${delivery.legbyes} leg byes.`;
-  if (Number(delivery.runsOffBat) === 0) return `${delivery.bowler} to ${delivery.striker}: no run.`;
-  if (Number(delivery.runsOffBat) === 4) return `${delivery.bowler} to ${delivery.striker}: four.`;
-  if (Number(delivery.runsOffBat) === 6) return `${delivery.bowler} to ${delivery.striker}: six.`;
-  const runs = Number(delivery.runsOffBat);
-  return `${delivery.bowler} to ${delivery.striker}: ${runs} run${runs === 1 ? "" : "s"}.`;
+function collectNumbers(facts) {
+  const numbers = new Set();
+  const blob = JSON.stringify(facts);
+  for (const match of blob.matchAll(/\d+(?:\.\d+)?/g)) numbers.add(match[0]);
+  facts.allowedNumbers = [...numbers];
+  return facts;
 }
 
-module.exports = { FACTS_VERSION, buildFacts, phaseName, ballsLeft, requiredRate, partnership, spell };
+module.exports = {
+  FACTS_VERSION,
+  SMALL_SAMPLE,
+  HISTORY_SCOPE,
+  buildFacts: (input) => collectNumbers(buildFacts(input)),
+  phaseName,
+  ballsLeft,
+  requiredRate,
+  partnershipBefore,
+  partnership,
+};

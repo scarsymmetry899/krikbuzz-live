@@ -115,7 +115,15 @@ function createHistory(historyDb) {
     return withRates(batterBowler.get(batterId, bowlerId));
   }
 
-  return { meta, forBall, phaseForOver, pair };
+  function atGround(batterId, ground) {
+    return withRates(batterGround.get(batterId, ground));
+  }
+
+  function byPhase(batterId, phase) {
+    return withRates(batterPhase.get(batterId, phase));
+  }
+
+  return { meta, forBall, phaseForOver, pair, atGround, byPhase };
 }
 
 module.exports = { createHistory, SMALL_SAMPLE };

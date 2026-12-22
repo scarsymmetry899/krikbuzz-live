@@ -149,10 +149,7 @@ function createApp({ liveDb, matchStore, history, commentary, provider }) {
     if (!Number.isFinite(since) || since < 0) {
       return res.status(400).json({ error: "since must be a non-negative integer" });
     }
-    const snap = matchStore.snapshot("demo");
-    const balls = snap.lastBall
-      ? matchStore.loopDeliveriesUntil("demo", snap.loopNumber, snap.lastSeq)
-      : [];
+    const balls = matchStore.listBallsSince("demo", 0);
     res.json(recapSince(balls, since, matchStore.demoMatch.targetRuns));
   });
 
@@ -193,7 +190,10 @@ function createApp({ liveDb, matchStore, history, commentary, provider }) {
         knownNames,
         deliveries,
         players: matchStore.demoMatch.players,
-        lookupPair: history.pair,
+        teams: matchStore.demoMatch.teams,
+        ground: matchStore.demoMatch.ground,
+        historyApi: history,
+        targetRuns: matchStore.demoMatch.targetRuns,
       });
       res.json({ answer: result.answer });
     });

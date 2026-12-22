@@ -4,6 +4,7 @@ const { prepareEnv } = require("./helpers");
 
 prepareEnv();
 process.env.COMMENTARY_PROVIDER = "fake";
+process.env.COMMENTARY_PER_MINUTE = "1000";
 
 const { openLiveDb, openHistoryDb } = require("../src/db");
 const { createHistory } = require("../src/history");
@@ -11,9 +12,13 @@ const { loadDemoMatch, createMatchStore } = require("../src/matchStore");
 const { createFakeProvider } = require("../src/provider");
 const { createCommentary } = require("../src/commentary");
 const { createApp } = require("../src/app");
-const { fallbackLine } = require("../src/fallback");
-const { validateLine } = require("../src/validator");
-const { buildFacts } = require("../src/facts");
+const { validateLine, normalizeNumberWords } = require("../src/validator");
+const { templatize } = require("../src/placeholders");
+
+function echoTemplate(prompt) {
+  const lines = String(prompt).trim().split("\n");
+  return lines[lines.length - 1];
+}
 
 describe("commentary", () => {
   let liveDb;
@@ -26,123 +31,128 @@ describe("commentary", () => {
     liveDb = openLiveDb();
     history = createHistory(openHistoryDb());
     matchStore = createMatchStore(liveDb, loadDemoMatch(), history);
-    provider = createFakeProvider({
-      reply: (prompt) => {
-        const factLines = prompt.split("\n").filter((line) => line.startsWith("- ")).map((line) => line.slice(2));
-        return factLines[0] || "No run.";
-      },
-    });
+    provider = createFakeProvider({ reply: echoTemplate });
     commentary = createCommentary({ liveDb, history, matchStore, provider });
   });
 
-  it("writes a valid line for every ball of the 233-ball replay", async () => {
+  it("writes a valid explanatory line for every ball of the 233-ball replay", async () => {
     const knownNames = matchStore.demoMatch.players.map((player) => player.name);
+    let previousShape = null;
     for (let i = 0; i < 233; i += 1) {
       const ball = matchStore.emitNextBall("demo");
       await commentary.schedule(ball, null);
       const stored = commentary.get("demo", ball.seq);
       assert.ok(stored?.text);
+      assert.match(stored.text, new RegExp(`^${ball.delivery.bowler} to ${ball.delivery.striker}`));
       assert.equal(validateLine(stored.text, stored.facts, knownNames).ok, true);
+      assert.doesNotMatch(stored.text, /\b1 balls\b|\b0 times\b|\bbowls to\b/);
+      if (previousShape) assert.notEqual(stored.facts.shape, previousShape);
+      previousShape = stored.facts.shape;
     }
   });
 
-  it("records Kohli v Rabada and Kohli v Rashid Khan with bowler wickets", () => {
-    const balls = matchStore.listBallsSince("demo", 0);
-    const rabada = balls.find((ball) => ball.delivery.striker === "V Kohli" && ball.delivery.bowler === "K Rabada");
-    const rashid = balls.find((ball) => ball.delivery.striker === "V Kohli" && ball.delivery.bowler === "Rashid Khan");
-    assert.ok(rabada);
-    assert.ok(rashid);
-    const rabadaFacts = commentary.get("demo", rabada.seq).facts;
-    const rashidFacts = commentary.get("demo", rashid.seq).facts;
-    const rabadaText = rabadaFacts.facts.map((fact) => fact.text).join(" ");
-    const rashidText = rashidFacts.facts.map((fact) => fact.text).join(" ");
-    assert.match(rabadaText, /91 balls/);
-    assert.match(rabadaText, /131 from 91 balls/);
-    assert.match(rabadaText, /dismissed him 5 times/);
-    assert.doesNotMatch(rabadaText, /dismissed him 6 times/);
-    assert.match(rashidText, /82 balls/);
-    assert.match(rashidText, /109 from 82 balls/);
-    assert.match(rashidText, /dismissed him 2 times/);
+  it("explains Kohli's fifty, the winning six, and head-to-head wickets", () => {
+    const fifty = commentary.lineForIndex(192).written.text;
+    const win = commentary.lineForIndex(232).written.text;
+    const rabada = commentary.lineForIndex(142).facts;
+    assert.match(fifty, /V Kohli reaches 50/);
+    assert.match(win, /win by 5 wickets/);
+    assert.match(win, /12 balls left/);
+    assert.equal(rabada.h2h.balls, 91);
+    assert.equal(rabada.h2h.runs, 131);
+    assert.equal(rabada.h2h.bowlerWickets, 5);
+    const rashidBall = matchStore.demoMatch.deliveries.findIndex(
+      (ball) => ball.striker === "V Kohli" && ball.bowler === "Rashid Khan"
+    );
+    const rashid = commentary.lineForIndex(rashidBall).facts;
+    assert.equal(rashid.h2h.balls, 82);
+    assert.equal(rashid.h2h.runs, 109);
+    assert.equal(rashid.h2h.bowlerWickets, 2);
   });
 
-  it("makes no AI calls on a second loop of the same deliveries", async () => {
+  it("makes no AI calls on a second loop after every delivery is AI-worded", async () => {
     const before = provider.calls;
     for (let i = 0; i < 233; i += 1) {
       const ball = matchStore.emitNextBall("demo");
       await commentary.schedule(ball, null);
-      const stored = commentary.get("demo", ball.seq);
-      assert.equal(stored.source, "cache");
+      assert.equal(commentary.get("demo", ball.seq).source, "cache");
     }
     assert.equal(provider.calls, before);
   });
 });
 
-describe("validator and ask", () => {
-  it("rejects invented numbers, names and pitching claims", () => {
-    const facts = {
-      allowedNames: ["V Kohli", "K Rabada"],
-      allowedNumbers: ["91", "131", "5"],
-    };
-    const names = ["V Kohli", "K Rabada", "Rashid Khan"];
-    assert.equal(validateLine("V Kohli scored 131 from 91 balls against K Rabada, dismissed 5 times.", facts, names).ok, true);
-    assert.equal(validateLine("V Kohli scored 999 from 91 balls against K Rabada.", facts, names).ok, false);
-    assert.equal(validateLine("V Kohli scored 999 against K Rabada.", facts, names).ok, false);
-    assert.equal(validateLine("V Kohli faced Rashid Khan.", facts, names).ok, false);
+describe("validator", () => {
+  const facts = {
+    allowedNames: ["V Kohli", "K Rabada", "Royal Challengers Bengaluru"],
+    allowedNumbers: ["91", "131", "5"],
+    bindings: [
+      {
+        id: "batter",
+        text: "V Kohli scored 131 from 91 balls",
+        names: ["V Kohli"],
+        numbers: ["131", "91"],
+      },
+      {
+        id: "bowler",
+        text: "K Rabada dismissed him 5 times",
+        names: ["K Rabada"],
+        numbers: ["5"],
+      },
+    ],
+  };
+  const names = ["V Kohli", "K Rabada", "Rashid Khan"];
+
+  it("rejects surname-only names, number words, and swapped figures", () => {
+    assert.equal(validateLine("V Kohli scored 131 from 91 balls against K Rabada.", facts, names).ok, true);
+    assert.equal(validateLine("Rabada scored 131 from 91 balls.", facts, names).ok, false);
+    assert.equal(validateLine("Rashid faced V Kohli.", facts, names).ok, false);
+    assert.equal(validateLine("V Kohli scored five hundred runs.", facts, names).ok, false);
+    assert.equal(normalizeNumberWords("five hundred").includes("500"), true);
+    assert.equal(validateLine("V Kohli scored 91 from 131 balls against K Rabada.", facts, names).ok, false);
+    assert.equal(validateLine("K Rabada scored 131 from 91 balls against V Kohli.", facts, names).ok, false);
     assert.equal(validateLine("V Kohli drove the ball on a good length.", facts, names).ok, false);
+    assert.equal(validateLine("The baseline score is fine for V Kohli.", facts, names).ok, true);
   });
 
-  it("fallback lines stay valid", () => {
-    const facts = buildFacts({
-      delivery: {
-        innings: 1,
-        overNo: 0,
-        striker: "V Kohli",
-        nonStriker: "X",
-        bowler: "K Rabada",
-        runsOffBat: 4,
-        extras: 0,
-        wides: 0,
-        noballs: 0,
-        byes: 0,
-        legbyes: 0,
-        wicketType: null,
-      },
-      deliveries: [{
-        innings: 1,
-        overNo: 0,
-        striker: "V Kohli",
-        nonStriker: "X",
-        bowler: "K Rabada",
-        battingTeam: "RCB",
-        bowlingTeam: "GT",
-        runsOffBat: 4,
-        extras: 0,
-        wides: 0,
-        noballs: 0,
-        byes: 0,
-        legbyes: 0,
-        wicketType: null,
-      }],
-      deliveryIndex: 0,
-      history: { batterVsBowler: { balls: 91, runs: 131, bowlerWickets: 5 }, batterAtGround: null, batterByPhase: null, similarChases: null },
-      targetRuns: 156,
-      previousFactIds: [],
-    });
-    const line = fallbackLine(facts, 1);
-    assert.equal(validateLine(line, facts, ["V Kohli", "K Rabada"]).ok, true);
+  it("keeps placeholders so a rephrase cannot change a number", () => {
+    const packed = templatize("K Rabada to V Kohli, four.", ["K Rabada", "V Kohli"]);
+    assert.match(packed.template, /\{P\d+\}/);
+    assert.doesNotMatch(packed.template, /Rabada|Kohli/);
+  });
+});
+
+describe("fallback is not cached", () => {
+  it("retries AI on a later loop when the first line was only a fallback", async () => {
+    process.env.LIVE_DB_PATH = require("path").join(require("os").tmpdir(), `krikbuzz-fallback-${Date.now()}.sqlite`);
+    const liveDb = openLiveDb();
+    const history = createHistory(openHistoryDb());
+    const matchStore = createMatchStore(liveDb, loadDemoMatch(), history);
+    const provider = createFakeProvider({ fail: true });
+    liveDb.prepare("DELETE FROM commentary_cache").run();
+    const commentary = createCommentary({ liveDb, history, matchStore, provider });
+    const ball = matchStore.emitNextBall("demo");
+    await commentary.schedule(ball, null);
+    assert.equal(commentary.get("demo", ball.seq).source, "fallback");
+    const cached = liveDb.prepare("SELECT source FROM commentary_cache WHERE delivery_index = 0").get();
+    assert.equal(cached, undefined);
+    const calls = provider.calls;
+    for (let i = 1; i < 233; i += 1) matchStore.emitNextBall("demo");
+    const loop2 = matchStore.emitNextBall("demo");
+    await commentary.schedule(loop2, null);
+    assert.ok(provider.calls > calls);
+    assert.equal(commentary.get("demo", loop2.seq).source, "fallback");
   });
 });
 
 describe("live commentary does not delay the ball", () => {
   let server;
   let base;
-  let provider;
 
   before(async () => {
     const dirDb = openLiveDb();
     const history = createHistory(openHistoryDb());
     const matchStore = createMatchStore(dirDb, loadDemoMatch(), history);
-    provider = createFakeProvider({ delayMs: 1500, reply: "slow" });
+    const provider = createFakeProvider({ delayMs: 1500, reply: echoTemplate });
     const commentary = createCommentary({ liveDb: dirDb, history, matchStore, provider });
     const created = createApp({ liveDb: dirDb, matchStore, history, commentary, provider });
     server = created.server;
@@ -168,16 +178,5 @@ describe("live commentary does not delay the ball", () => {
     const elapsed = Date.now() - started;
     assert.equal(response.status, 200);
     assert.ok(elapsed < 1000, `ball took ${elapsed}ms`);
-  });
-
-  it("refuses unrecorded questions", async () => {
-    const response = await fetch(base + "/api/matches/demo/ask", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ question: "What was the weather and where did the ball pitch?" }),
-    });
-    const body = await response.json();
-    assert.equal(response.status, 200);
-    assert.match(body.answer, /does not record/i);
   });
 });

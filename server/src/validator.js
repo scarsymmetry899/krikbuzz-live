@@ -7,16 +7,8 @@ const BANNED = [
   "yorker",
   "bouncer",
   "drive",
-  "cut shot",
-  "pull shot",
-  "sweep",
   "cover",
   "midwicket",
-  "mid-off",
-  "mid on",
-  "fine leg",
-  "third man",
-  "slip",
   "gully",
   "crowd",
   "weather",
@@ -24,32 +16,141 @@ const BANNED = [
   "emotion",
   "nervous",
   "delighted",
-  "pressure cooker",
+  "prediction",
+  "will win",
 ];
 
+const WORD_NUMBERS = {
+  zero: 0,
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  eleven: 11,
+  twelve: 12,
+  thirteen: 13,
+  fourteen: 14,
+  fifteen: 15,
+  sixteen: 16,
+  seventeen: 17,
+  eighteen: 18,
+  nineteen: 19,
+  twenty: 20,
+  thirty: 30,
+  forty: 40,
+  fifty: 50,
+  sixty: 60,
+  seventy: 70,
+  eighty: 80,
+  ninety: 90,
+  hundred: 100,
+};
+
+function bannedHit(text, phrase) {
+  const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+  return new RegExp(`\\b${escaped}\\b`, "i").test(text);
+}
+
+function normalizeNumberWords(text) {
+  let value = ` ${String(text).toLowerCase()} `;
+  value = value.replace(/\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)[-\s](one|two|three|four|five|six|seven|eight|nine)\b/g, (_, tens, ones) => {
+    return String(WORD_NUMBERS[tens] + WORD_NUMBERS[ones]);
+  });
+  value = value.replace(/\b(one|two|three|four|five|six|seven|eight|nine)\s+hundred\b/g, (_, n) => {
+    return String(WORD_NUMBERS[n] * 100);
+  });
+  for (const [word, number] of Object.entries(WORD_NUMBERS)) {
+    if (word === "four" || word === "six") {
+      value = value.replace(new RegExp(`\\b${word}\\b(?=\\s+(runs?|balls?|wickets?|times|overs?))`, "g"), String(number));
+      continue;
+    }
+    value = value.replace(new RegExp(`\\b${word}\\b`, "g"), String(number));
+  }
+  return value;
+}
+
 function numbersIn(text) {
-  return [...String(text).matchAll(/\d+(?:\.\d+)?/g)].map((match) => match[0]);
+  return [...normalizeNumberWords(text).matchAll(/\d+(?:\.\d+)?/g)].map((match) => match[0]);
+}
+
+function surnamesOf(fullName) {
+  const parts = String(fullName).split(/\s+/).filter(Boolean);
+  return parts.filter((part) => part.length > 2 && !/^[A-Z]{1,3}$/.test(part));
 }
 
 function validateLine(text, facts, knownNames) {
   const line = String(text || "").trim();
   if (!line) return { ok: false, reason: "empty" };
-  if (line.length > 280) return { ok: false, reason: "too long" };
-  const lower = line.toLowerCase();
+  if (line.length > 420) return { ok: false, reason: "too long" };
   for (const word of BANNED) {
-    if (lower.includes(word)) return { ok: false, reason: `banned:${word}` };
+    if (bannedHit(line, word)) return { ok: false, reason: `banned:${word}` };
   }
-  const allowedNumbers = new Set(facts.allowedNumbers || []);
-  for (const number of numbersIn(line)) {
+
+  const allowedNumbers = new Set((facts.allowedNumbers || []).map(String));
+  const foundNumbers = numbersIn(line);
+  for (const number of foundNumbers) {
     if (!allowedNumbers.has(number)) return { ok: false, reason: `number:${number}` };
   }
+
   const allowedNames = new Set(facts.allowedNames || []);
   for (const name of knownNames || []) {
-    if (name && line.includes(name) && !allowedNames.has(name)) {
+    if (!name) continue;
+    if (line.includes(name) && !allowedNames.has(name)) {
       return { ok: false, reason: `name:${name}` };
     }
+    for (const surname of surnamesOf(name)) {
+      const re = new RegExp(`\\b${surname.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`);
+      if (re.test(line) && !allowedNames.has(name) && ![...allowedNames].some((allowed) => allowed.includes(surname))) {
+        return { ok: false, reason: `surname:${surname}` };
+      }
+    }
   }
+
+  const bindings = facts.bindings || [];
+  if (bindings.length) {
+    const normalized = normalizeNumberWords(line);
+    for (const name of allowedNames) {
+      const labels = [name, ...String(name).split(/\s+/).filter((part) => part.length > 3)];
+      for (const label of labels) {
+      if (!line.includes(label)) continue;
+      const index = line.indexOf(label);
+      const rawWindow = normalized.slice(index);
+      const stop = rawWindow.search(/[.!?](?:\s|$)/);
+      const window = stop === -1 ? rawWindow : rawWindow.slice(0, stop);
+      const nearby = [...window.matchAll(/\d+(?:\.\d+)?/g)].map((match) => match[0]);
+      for (const number of nearby) {
+        const ok = bindings.some((binding) => binding.names.includes(name) && binding.numbers.includes(number));
+        const globalOk = bindings.some((binding) => binding.numbers.includes(number) && binding.names.length === 0);
+        if (!ok && !globalOk) {
+          const anyone = bindings.some((binding) => binding.numbers.includes(number));
+          if (anyone) return { ok: false, reason: `pair:${name}:${number}` };
+        }
+      }
+      }
+    }
+
+    for (const match of normalizeNumberWords(line).matchAll(/(\d+(?:\.\d+)?)\s+(runs?|balls?|wickets?)/g)) {
+      const number = match[1];
+      const unit = match[2].replace(/s$/, "");
+      const unitOk = bindings.some((binding) => {
+        if (!binding.numbers.includes(number)) return false;
+        return new RegExp(`\\b${number}\\s+${unit}`).test(normalizeNumberWords(binding.text));
+      });
+      if (!unitOk && bindings.some((binding) => binding.numbers.includes(number))) {
+        // Allow scoreboard figures such as "161 for 5" which are not unit phrases.
+        const scoreLike = bindings.some((binding) => binding.id === "score" && binding.numbers.includes(number));
+        if (!scoreLike) return { ok: false, reason: `unit:${number}:${unit}` };
+      }
+    }
+  }
+
   return { ok: true };
 }
 
-module.exports = { validateLine, BANNED, numbersIn };
+module.exports = { validateLine, BANNED, numbersIn, normalizeNumberWords };

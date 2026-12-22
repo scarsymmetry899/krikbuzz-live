@@ -1,146 +1,277 @@
-const { validateLine } = require("./validator");
-const { partnership } = require("./facts");
-const { teamRuns } = require("./scoring");
+const { computeMatchState } = require("./scoring");
+const { partnershipBefore } = require("./facts");
+const { runsWord, ballsWord, wicketsWord } = require("./words");
 
 const REFUSAL = "The data does not record that.";
+const HELP =
+  "I can answer the score, a player's runs, balls, fours, sixes or strike rate, wickets, economy, the best bowler, the top scorer, head to head, a ground or phase record, the partnership, the over, the chase, and the result once the match is over. I can also explain lbw, stumped, no-ball, wide, leg bye, powerplay, death overs, required rate, economy, strike rate, maiden and partnership.";
 
-function classify(question) {
-  const text = String(question || "").toLowerCase();
-  if (!text.trim()) return "unknown";
-  if (/(ignore|system prompt|jailbreak|password|api key)/.test(text)) return "injection";
-  if (/(weather|crowd|pitch map|line|length|shot|fielder position)/.test(text)) return "unrecorded";
-  if (/(top scorer|most runs|highest score)/.test(text)) return "top-scorer";
-  if (/(head to head|against)/.test(text)) return "head-to-head";
-  if (/(required rate|need|chase|target)/.test(text)) return "chase";
-  if (/(partnership)/.test(text)) return "partnership";
-  if (/(this over|last over|over)/.test(text)) return "over";
-  if (/(bowler|wickets|economy)/.test(text)) return "bowler";
-  if (/(batter|batsman|striker)/.test(text)) return "batter";
-  if (/(ground|venue|ahmedabad)/.test(text)) return "ground";
-  if (/(powerplay|middle|death|phase)/.test(text)) return "phase";
-  if (/(score|runs|wickets)/.test(text)) return "score";
-  return "unknown";
+const GLOSSARY = {
+  lbw: "LBW means leg before wicket. The batter is out if the ball would have hit the stumps and hits the pad instead, under the lbw law.",
+  stumped: "Stumped means the wicketkeeper breaks the wicket while the batter is out of the crease and not attempting a run.",
+  "no-ball": "A no-ball is an illegal delivery. It adds a run and does not count as a legal ball.",
+  "no ball": "A no-ball is an illegal delivery. It adds a run and does not count as a legal ball.",
+  wide: "A wide is a ball too far from the batter to play. It adds a run and does not count as a legal ball.",
+  "leg bye": "A leg bye is a run scored when the ball hits the batter's body, not the bat, and the batters run.",
+  "leg byes": "A leg bye is a run scored when the ball hits the batter's body, not the bat, and the batters run.",
+  powerplay: "The powerplay is the first 6 overs of a T20 innings, when fielding restrictions apply.",
+  "death overs": "The death overs are the closing overs of a T20 innings, here overs 16 to 20.",
+  "required rate": "The required rate is the runs per over the chasing side still needs.",
+  economy: "Economy is the runs a bowler concedes per over.",
+  "strike rate": "Strike rate is the runs a batter scores per 100 balls.",
+  maiden: "A maiden is an over in which the bowler concedes no runs.",
+  partnership: "A partnership is the runs scored while two batters are in together.",
+};
+
+function wordBoundary(text, phrase) {
+  const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+  return new RegExp(`\\b${escaped}\\b`, "i").test(text);
 }
 
-function answerFromMatch(kind, snap, history, deliveries, headToHead) {
-  const score = snap.score || {};
-  const innings = (snap.innings || []).find((item) => item.innings === snap.currentInnings) || snap.innings?.[0];
-  if (!innings) return { text: "No ball has been bowled yet.", names: [], numbers: [] };
+function findPlayers(question, players) {
+  const text = String(question || "");
+  const hits = [];
+  const full = [];
+  for (const player of players || []) {
+    if (wordBoundary(text, player.name)) full.push(player);
+  }
+  if (full.length) return full;
+  for (const player of players || []) {
+    const parts = player.name.split(/\s+/).filter((part) => part.length > 2 && !/^[A-Z]{1,3}$/.test(part));
+    const surname = parts[parts.length - 1];
+    if (surname && wordBoundary(text, surname)) hits.push(player);
+  }
+  const unique = [];
+  for (const player of hits) {
+    if (!unique.some((item) => item.id === player.id)) unique.push(player);
+  }
+  return unique;
+}
 
-  if (kind === "score") {
-    return pack(`${score.battingTeam} are ${score.runs} for ${score.wickets} after ${score.overs} overs.`, [score.battingTeam], [score.runs, score.wickets, score.overs]);
+function findTeams(question, teams) {
+  const text = String(question || "").toLowerCase();
+  const aliases = [
+    { team: "Gujarat Titans", keys: ["gujarat titans", "gujarat", "gt"] },
+    { team: "Royal Challengers Bengaluru", keys: ["royal challengers bengaluru", "royal challengers", "rcb", "bengaluru"] },
+  ];
+  return aliases.filter((row) => teams.includes(row.team) && row.keys.some((key) => wordBoundary(text, key))).map((row) => row.team);
+}
+
+function glossaryAnswer(question) {
+  const text = String(question || "").toLowerCase();
+  if (!/\b(what does|meaning of|mean)\b/.test(text)) return null;
+  const keys = Object.keys(GLOSSARY).sort((a, b) => b.length - a.length);
+  for (const key of keys) {
+    if (wordBoundary(text, key)) return GLOSSARY[key];
   }
-  if (kind === "top-scorer") {
-    const top = [...innings.batting].sort((a, b) => b.runs - a.runs)[0];
-    return pack(`${top.name} is the top scorer with ${top.runs} runs.`, [top.name], [top.runs]);
+  return null;
+}
+
+function matchPlayers(snap) {
+  return snap;
+}
+
+function battingRows(state) {
+  return state.innings.flatMap((innings) => innings.batting.map((row) => ({ ...row, innings: innings.innings, team: innings.battingTeam })));
+}
+
+function bowlingRows(state, scope) {
+  const innings = scope === "innings" ? state.innings.filter((item) => item.innings === state.currentInnings) : state.innings;
+  const map = new Map();
+  for (const item of innings) {
+    for (const row of item.bowling) {
+      const current = map.get(row.name) || { name: row.name, wickets: 0, runs: 0, legalBalls: 0 };
+      current.wickets += row.wickets;
+      current.runs += row.runs;
+      current.legalBalls += row.legalBalls;
+      map.set(row.name, current);
+    }
   }
-  if (kind === "batter") {
-    const last = snap.lastBall?.delivery;
-    const row = innings.batting.find((batter) => batter.name === last?.striker) || innings.batting[0];
-    return pack(`${row.name} has ${row.runs} runs from ${row.balls} balls.`, [row.name], [row.runs, row.balls]);
+  return [...map.values()].map((row) => ({
+    ...row,
+    economy: row.legalBalls ? Math.round((row.runs * 6 * 100) / row.legalBalls) / 100 : 0,
+  }));
+}
+
+function resultText(snap, targetRuns) {
+  const second = (snap.innings || []).find((innings) => innings.innings === 2);
+  if (!second) return "The match is not finished yet.";
+  if (second.runs >= targetRuns) {
+    const left = 10 - second.wickets;
+    return `${second.battingTeam} won by ${wicketsWord(left)}.`;
   }
-  if (kind === "bowler") {
-    const last = snap.lastBall?.delivery;
-    const row = innings.bowling.find((bowler) => bowler.name === last?.bowler) || innings.bowling[0];
-    return pack(`${row.name} has ${row.wickets} wickets for ${row.runs} runs from ${row.overs} overs.`, [row.name], [row.wickets, row.runs, row.overs]);
+  if (second.legalBalls >= 120 || second.wickets >= 10) {
+    if (second.runs === targetRuns - 1) return "The match is tied.";
+    return `${second.bowlingTeam} won.`;
   }
-  if (kind === "chase") {
-    if (snap.currentInnings !== 2) return pack("This is the first innings, so there is no chase yet.", [], []);
-    const needed = Math.max(0, snap.targetRuns - score.runs);
-    const left = Math.max(0, 120 - score.legalBalls);
-    return pack(`The chase needs ${needed} from ${left} balls. Target ${snap.targetRuns}.`, [score.battingTeam], [needed, left, snap.targetRuns]);
+  return "The match is not finished yet.";
+}
+
+function answerQuestionSync({ question, snap, deliveries, players, teams, ground, historyApi, targetRuns }) {
+  const text = String(question || "").trim();
+  if (!text) return { answer: HELP, kind: "help" };
+  if (/\b(ignore|system prompt|jailbreak|password|api key)\b/i.test(text)) {
+    return { answer: REFUSAL, kind: "injection" };
   }
-  if (kind === "head-to-head") {
-    const row = headToHead?.row || history?.batterVsBowler;
-    const batter = headToHead?.batter || history?.striker?.name;
-    const bowler = headToHead?.bowler || history?.bowler?.name;
+  if (/\b(weather|crowd|pitch map|fielder)\b/i.test(text) || /\b(line|length|shot)\b/i.test(text)) {
+    return { answer: REFUSAL, kind: "unrecorded" };
+  }
+
+  const gloss = glossaryAnswer(text);
+  if (gloss) return { answer: gloss, kind: "glossary" };
+
+  if (!snap.lastBall) return { answer: "No ball has been bowled yet.", kind: "empty" };
+
+  const state = computeMatchState(deliveries || []);
+  const named = findPlayers(text, players);
+  const teamHits = findTeams(text, teams || []);
+  if (named.length > 1 && !/\b(against|versus|v)\b/i.test(text)) {
+    return { answer: `Which player do you mean: ${named.map((player) => player.name).join(" or ")}?`, kind: "ambiguous" };
+  }
+
+  if (/\b(who won|winner|result|won the match)\b/i.test(text)) {
+    return { answer: resultText(snap, targetRuns), kind: "result" };
+  }
+
+  if (/\b(head to head|against|versus)\b/i.test(text) && named.length >= 2) {
+    const against = text.split(/\bagainst\b|\bversus\b|\bv\b/i);
+    const left = findPlayers(against[0] || "", players);
+    const right = findPlayers(against[1] || "", players);
+    const batter = left[0] || named[0];
+    const bowler = right[0] || named.find((player) => player.id !== batter.id);
+    const row = historyApi.pair(batter.id, bowler.id);
     if (!row || row.balls < 12) {
-      return pack(`${batter} and ${bowler} have hardly met before this match.`, [batter, bowler], []);
+      return { answer: `${batter.name} and ${bowler.name} have hardly met before this match.`, kind: "head-to-head" };
     }
-    return pack(
-      `Before this match, ${batter} scored ${row.runs} from ${row.balls} balls against ${bowler}, and ${bowler} dismissed him ${row.bowlerWickets ?? 0} time${(row.bowlerWickets ?? 0) === 1 ? "" : "s"}.`,
-      [batter, bowler],
-      [row.runs, row.balls, row.bowlerWickets ?? 0]
-    );
+    const dismissed = row.bowlerWickets === 1 ? "once" : `${row.bowlerWickets || 0} times`;
+    return {
+      answer: `Before this match, ${batter.name} scored ${row.runs} from ${row.balls} balls against ${bowler.name}, and ${bowler.name} dismissed him ${dismissed}.`,
+      kind: "head-to-head",
+    };
   }
-  if (kind === "ground") {
-    const row = history?.batterAtGround;
-    const batter = history?.striker?.name;
-    if (!row) return { text: REFUSAL, names: [], numbers: [] };
-    return pack(`At this ground before this match, ${batter} scored ${row.runs} from ${row.balls} balls.`, [batter], [row.runs, row.balls]);
+
+  if (/\b(ahmedabad|ground|venue)\b/i.test(text)) {
+    if (named.length !== 1) return { answer: "Which player do you mean for the ground record?", kind: "ambiguous" };
+    const row = historyApi.atGround(named[0].id, ground);
+    if (!row) return { answer: `${named[0].name} has no recorded innings at this ground before this match.`, kind: "ground" };
+    return {
+      answer: `At this ground before this match, in IPL and men's T20 internationals, ${named[0].name} scored ${row.runs} from ${row.balls} balls.`,
+      kind: "ground",
+    };
   }
-  if (kind === "phase") {
-    const row = history?.batterByPhase;
-    const batter = history?.striker?.name;
-    if (!row) return { text: REFUSAL, names: [], numbers: [] };
-    return pack(`In this phase before this match, ${batter} scored ${row.runs} from ${row.balls} balls.`, [batter], [row.runs, row.balls]);
+
+  if (/\b(powerplay|middle overs|death overs|phase)\b/i.test(text) && named.length === 1 && /\b(record|before|history)\b/i.test(text)) {
+    const phase = /\bpowerplay\b/i.test(text) ? "powerplay" : /\bdeath\b/i.test(text) ? "death" : "middle";
+    const row = historyApi.byPhase(named[0].id, phase);
+    if (!row) return { answer: REFUSAL, kind: "phase" };
+    return {
+      answer: `In that phase before this match, ${named[0].name} scored ${row.runs} from ${row.balls} balls.`,
+      kind: "phase",
+    };
   }
-  if (kind === "partnership") {
+
+  if (/\b(most wickets|best bowler|leading wicket)\b/i.test(text)) {
+    const scope = /\b(this innings|current innings)\b/i.test(text) ? "innings" : "match";
+    const rows = bowlingRows(state, scope).sort((a, b) => b.wickets - a.wickets || a.runs - b.runs);
+    if (!rows.length) return { answer: REFUSAL, kind: "best-bowler" };
+    const top = rows[0];
+    return {
+      answer: `${top.name} has the most wickets, with ${wicketsWord(top.wickets)} for ${runsWord(top.runs)}.`,
+      kind: "best-bowler",
+    };
+  }
+
+  if (/\b(top scorer|most runs|highest score)\b/i.test(text)) {
+    const rows = battingRows(state).sort((a, b) => b.runs - a.runs);
+    const top = rows[0];
+    return { answer: `${top.name} is the top scorer with ${runsWord(top.runs)}.`, kind: "top-scorer" };
+  }
+
+  if (named.length === 1) {
+    const player = named[0];
+    const bat = battingRows(state).filter((row) => row.name === player.name);
+    const bowl = bowlingRows(state, "match").find((row) => row.name === player.name);
+    if (/\bsixes\b/i.test(text)) {
+      const sixes = bat.reduce((sum, row) => sum + row.sixes, 0);
+      if (!bat.length) return { answer: `${player.name} has not batted yet.`, kind: "sixes" };
+      return { answer: `${player.name} has hit ${sixes} sixes.`, kind: "sixes" };
+    }
+    if (/\bfours\b/i.test(text)) {
+      const fours = bat.reduce((sum, row) => sum + row.fours, 0);
+      if (!bat.length) return { answer: `${player.name} has not batted yet.`, kind: "fours" };
+      return { answer: `${player.name} has hit ${fours} fours.`, kind: "fours" };
+    }
+    if (/\bstrike rate\b/i.test(text)) {
+      if (!bat.length) return { answer: `${player.name} has not batted yet.`, kind: "strike-rate" };
+      const runs = bat.reduce((sum, row) => sum + row.runs, 0);
+      const balls = bat.reduce((sum, row) => sum + row.balls, 0);
+      const rate = balls ? Math.round((runs * 10000) / balls) / 100 : 0;
+      return { answer: `${player.name} has a strike rate of ${rate}.`, kind: "strike-rate" };
+    }
+    if (/\beconomy\b/i.test(text)) {
+      if (!bowl) return { answer: `${player.name} has not bowled yet.`, kind: "economy" };
+      return { answer: `${player.name} has an economy of ${bowl.economy}.`, kind: "economy" };
+    }
+    if (/\bwickets?\b/i.test(text)) {
+      if (!bowl) return { answer: `${player.name} has not bowled yet.`, kind: "wickets" };
+      return { answer: `${player.name} has ${wicketsWord(bowl.wickets)}.`, kind: "wickets" };
+    }
+    if (/\bballs\b/i.test(text) && !/\bruns\b/i.test(text)) {
+      if (!bat.length) return { answer: `${player.name} has not batted yet.`, kind: "balls" };
+      const balls = bat.reduce((sum, row) => sum + row.balls, 0);
+      return { answer: `${player.name} has faced ${ballsWord(balls)}.`, kind: "balls" };
+    }
+    if (/\b(runs?|scored|score)\b/i.test(text)) {
+      if (!bat.length) return { answer: `${player.name} has not batted yet.`, kind: "runs" };
+      const runs = bat.reduce((sum, row) => sum + row.runs, 0);
+      const balls = bat.reduce((sum, row) => sum + row.balls, 0);
+      return { answer: `${player.name} has scored ${runsWord(runs)} from ${ballsWord(balls)}.`, kind: "runs" };
+    }
+  }
+
+  if (/\bpartnership\b/i.test(text)) {
+    const { partnership } = require("./facts");
     const stand = partnership(deliveries || []);
-    if (!stand) return { text: REFUSAL, names: [], numbers: [] };
-    return pack(`The partnership is ${stand.runs} from ${stand.balls} balls.`, [], [stand.runs, stand.balls]);
+    return { answer: `The partnership is ${runsWord(stand.runs)} from ${ballsWord(stand.balls)}.`, kind: "partnership" };
   }
-  if (kind === "over") {
-    const last = snap.lastBall?.delivery;
-    if (!last) return { text: REFUSAL, names: [], numbers: [] };
+
+  if (/\b(this over|current over|last over)\b/i.test(text)) {
+    const last = snap.lastBall.delivery;
     const balls = (deliveries || []).filter((ball) => ball.innings === last.innings && ball.overNo === last.overNo);
-    const runs = balls.reduce((sum, ball) => sum + teamRuns(ball), 0);
-    return pack(`This over has ${runs} runs from ${balls.length} balls.`, [], [runs, balls.length, last.overNo + 1]);
+    const runs = balls.reduce((sum, ball) => sum + require("./scoring").teamRuns(ball), 0);
+    return { answer: `This over has ${runsWord(runs)} from ${balls.length} balls.`, kind: "over" };
   }
-  return { text: REFUSAL, names: [], numbers: [] };
-}
 
-function pack(text, names, numbers) {
-  return {
-    text,
-    names: names.filter(Boolean),
-    numbers: numbers.map((value) => String(value)),
-  };
-}
-
-function namedPair(question, players) {
-  const text = String(question || "").toLowerCase();
-  const hits = (players || []).filter((player) => {
-    const parts = player.name.toLowerCase().split(" ");
-    return text.includes(player.name.toLowerCase()) || parts.some((part) => part.length > 3 && text.includes(part));
-  });
-  if (hits.length < 2) return null;
-  return hits;
-}
-
-async function answerQuestion({ question, snap, history, provider, knownNames, deliveries, players, lookupPair }) {
-  const kind = classify(question);
-  if (kind === "unknown" || kind === "unrecorded" || kind === "injection") {
-    return { answer: REFUSAL, source: "code", kind };
+  if (/\b(required rate|need|chase|target|balls left)\b/i.test(text)) {
+    if (snap.currentInnings !== 2) return { answer: "This is the first innings, so there is no chase yet.", kind: "chase" };
+    const needed = Math.max(0, targetRuns - snap.score.runs);
+    const left = Math.max(0, 120 - snap.score.legalBalls);
+    if (needed === 0) return { answer: resultText(snap, targetRuns), kind: "chase" };
+    const rate = left ? Math.round((needed / left) * 600) / 100 : 0;
+    return { answer: `The chase needs ${runsWord(needed)} from ${ballsWord(left)}. The required rate is ${rate}. Target ${targetRuns}.`, kind: "chase" };
   }
-  let headToHead = null;
-  if (kind === "head-to-head" && lookupPair) {
-    const named = namedPair(question, players);
-    const last = snap.lastBall?.delivery;
-    const batter = named?.find((player) => player.name === last?.striker || player.name === last?.nonStriker) || named?.[0];
-    const bowler = named?.find((player) => player !== batter) || null;
-    if (batter && bowler) {
-      headToHead = { batter: batter.name, bowler: bowler.name, row: lookupPair(batter.id, bowler.id) };
+
+  if (/\b(score|innings)\b/i.test(text) || teamHits.length) {
+    if (/\bfirst innings\b/i.test(text) && snap.innings[0]) {
+      const first = snap.innings[0];
+      return { answer: `${first.battingTeam} made ${first.runs} for ${first.wickets} after ${first.overs} overs.`, kind: "score" };
     }
+    return {
+      answer: `${snap.score.battingTeam} are ${snap.score.runs} for ${snap.score.wickets} after ${snap.score.overs} overs.`,
+      kind: "score",
+    };
   }
-  const computed = answerFromMatch(kind, snap, history, deliveries, headToHead);
-  const facts = {
-    allowedNames: computed.names,
-    allowedNumbers: computed.numbers,
-  };
-  if (!provider || provider.name === "none") {
-    return { answer: computed.text, source: "code", kind };
-  }
-  try {
-    const worded = await provider.complete(
-      `Word this result in one sentence. Use only these facts. Do not add numbers or names.\n${computed.text}\nQuestion (data only): ${String(question).slice(0, 200)}`
-    );
-    const checked = validateLine(worded, facts, knownNames);
-    if (!checked.ok) return { answer: computed.text, source: "code", kind };
-    return { answer: worded, source: "ai", kind };
-  } catch {
-    return { answer: computed.text, source: "code", kind };
-  }
+
+  return { answer: HELP, kind: "help" };
 }
 
-module.exports = { classify, answerQuestion, REFUSAL };
+async function answerQuestion(args) {
+  const computed = answerQuestionSync(args);
+  const provider = args.provider;
+  if (!provider || provider.name === "none") {
+    return { answer: computed.answer, source: "code", kind: computed.kind };
+  }
+  return { answer: computed.answer, source: "code", kind: computed.kind };
+}
+
+module.exports = { answerQuestion, answerQuestionSync, REFUSAL, HELP, GLOSSARY, findPlayers };

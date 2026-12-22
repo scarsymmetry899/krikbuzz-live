@@ -141,11 +141,13 @@ Code computes the facts. An AI model may only word those facts. If there is no `
 
 Default model name: `gemini-3.5-flash-lite`. Google's model list names this as the current Flash-Lite text model, and `gemini-2.5-flash` requests are documented as routing to it: [models](https://ai.google.dev/gemini-api/docs/models).
 
-Free-tier limits are not published as a fixed table. Google says limits depend on the model and usage tier, are applied per project, and can be viewed in Google AI Studio. Specified limits are not guaranteed. Exceeding RPM, input TPM or RPD returns HTTP 429. Requests per day reset at midnight Pacific time. See [rate limits](https://ai.google.dev/gemini-api/docs/rate-limits). This server rate-limits commentary calls, queues them, and backs off for 15 seconds after a 429. Validated lines are cached by delivery index and facts version, so a later loop of the same 233 balls makes no new AI call.
+Free-tier limits are not published as a fixed table. Google says limits depend on the model and usage tier, are applied per project, and can be viewed in Google AI Studio. Specified limits are not guaranteed. Exceeding RPM, input TPM or RPD returns HTTP 429. Requests per day reset at midnight Pacific time. See [rate limits](https://ai.google.dev/gemini-api/docs/rate-limits). This server rate-limits commentary calls, queues them, and backs off for 15 seconds after a 429. Only validated AI lines are cached, by delivery index and facts version. A fallback line is not cached, so a later loop can retry within the limit. After every delivery has a cached AI line, the next loop makes no new AI call.
 
 The real Gemini path was not tested here, because no API key was available. Tests use a fake provider. Never put a key in the repo, logs, or browser.
 
-Ask classifies the question in code into a fixed set: score, top scorer, batter, bowler, partnership, over, chase, head to head, ground, phase. Anything else, including weather, pitch, line, length, shot or fielding, gets "The data does not record that."
+Ask parses the player or team and the metric in code: runs, balls, fours, sixes, strike rate, wickets, economy, best bowler, top scorer, head to head, ground, phase, partnership, over, chase, and the result. It can also explain a small glossary of cricket terms. Weather, pitch, line, length, shot and fielding get "The data does not record that." An unclear question gets a short note of what Ask can answer.
+
+To generate a seed file of AI lines, set `GEMINI_API_KEY` and run `npm run seed:commentary`. That path has not been run here.
 
 ## AI usage log
 

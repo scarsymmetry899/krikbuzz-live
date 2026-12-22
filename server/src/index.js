@@ -15,6 +15,7 @@ function start() {
   matchStore.ensureRuntime("demo");
   const provider = createProvider();
   const commentary = createCommentary({ liveDb, history, matchStore, provider });
+  commentary.prewarm();
   const { server, hub } = createApp({ liveDb, matchStore, history, commentary, provider });
 
   let timer = null;
