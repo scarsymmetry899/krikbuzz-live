@@ -103,6 +103,15 @@ button { cursor: pointer; }
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
+}
+.phase-note {
+  background: var(--surface-tint);
+  color: var(--outfield-deep);
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 700;
+  border-bottom: 1px solid var(--hairline);
 }
 .topbar-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .conn-pill {
@@ -712,6 +721,10 @@ button { cursor: pointer; }
   .moment-ball-six, .moment-ball-four { animation: none !important; }
 }
 
+@media (max-width: 420px) {
+  .brand-sub { display: none; }
+}
+
 @media (max-width: 350px) {
   .turf-hero { padding: 8px 10px 10px; }
   .score-plate { min-width: 24px; height: 34px; font-size: 26px; padding: 0 4px; }
@@ -720,7 +733,8 @@ button { cursor: pointer; }
   .commentary-event-line { font-size: 17px; }
   .commentary-body { font-size: 15px; }
   .momentum-bars { height: 88px; }
-  .brand-sub { font-size: 10.5px; }
+  .brand-sub { display: none; }
+  .brand span { font-size: 13px; }
   .moment-art { height: 40vh; }
 }
 

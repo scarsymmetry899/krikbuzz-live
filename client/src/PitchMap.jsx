@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "./api.js";
+import { formatBallLabel } from "./overLabel.js";
 import {
   LENGTH_LABEL,
   LENGTH_ZONES,
@@ -72,6 +73,14 @@ export default function AdminPitchMap({ feed, tagsByIndex, onClose, onSaved }) {
   );
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    function onKey(event) {
+      if (event.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
 
   function pickOver(key) {
     setOverKey(key);
@@ -171,7 +180,7 @@ export default function AdminPitchMap({ feed, tagsByIndex, onClose, onSaved }) {
               className={`speed-btn${selected?.deliveryIndex === ball.deliveryIndex ? " is-active" : ""}`}
               onClick={() => pickBall(ball)}
             >
-              {ball.delivery.overNo + 1}.{ball.delivery.deliveryInOver}
+              {formatBallLabel(ball.delivery)}
               {tagsByIndex[ball.deliveryIndex] ? " · tagged" : ""}
             </button>
           ))}

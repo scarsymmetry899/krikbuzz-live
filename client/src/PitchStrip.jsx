@@ -1,5 +1,6 @@
 import { BallToken, classifyBall, PitchSvg } from "./shapes.jsx";
 import { PitchDots } from "./PitchMap.jsx";
+import { formatBallLabel } from "./overLabel.js";
 
 function brokenKind(ball) {
   if (!ball?.wicketType) return false;
@@ -56,7 +57,9 @@ export default function PitchStrip({
           <span>
             Bowler <strong>{bowler || "—"}</strong>
           </span>
-          <span className="pitch-over-total">{overRuns} runs this over</span>
+          <span className="pitch-over-total">
+            {formatBallLabel(balls[balls.length - 1])} · {overRuns === 1 ? "1 run this over" : `${overRuns} runs this over`}
+          </span>
           <span>
             Striker <strong>{striker || "—"}</strong>
           </span>

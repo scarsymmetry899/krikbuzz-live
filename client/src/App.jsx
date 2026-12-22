@@ -18,6 +18,7 @@ import { BallToken, BrandMark, classifyBall, CricketBat, MicIcon, MomentArt, Pha
 import { cueKind, cuesAvailable, playCue } from "./audioCues.js";
 import { pitchNote, tagsByIndex } from "./pitchMap.js";
 import { createSpeaker, recognitionAvailable, speechAvailable } from "./speech.js";
+import { catchupCopy, formatBallLabel, phaseChangeNote } from "./overLabel.js";
 
 function shortName(name) {
   if (!name) return "";
@@ -33,6 +34,8 @@ function momentKind(ball) {
   if (ball.wicketType === "caught" || ball.wicketType === "caught and bowled") return "caught";
   if (ball.wicketType === "stumped") return "stumped";
   if (ball.wicketType === "lbw") return "lbw";
+  if (ball.wicketType === "run out") return "runout";
+  if (ball.wicketType === "bowled" || ball.wicketType === "hit wicket") return "bowled";
   return null;
 }
 
@@ -85,25 +88,6 @@ function connectionLabel(connection) {
   if (connection === "reconnecting" || connection === "error") return "Reconnecting";
   if (connection === "catching-up" || connection === "connecting") return "Catching up";
   return "Following";
-}
-
-function catchupCopy(balls) {
-  if (!balls.length) return { summary: "", caption: "Balls in order, not where they pitched" };
-  const latest = balls[balls.length - 1];
-  const prev = balls.filter((ball) => ball.overNo !== latest.overNo || ball.innings !== latest.innings);
-  const current = balls.filter((ball) => ball.overNo === latest.overNo && ball.innings === latest.innings);
-  if (prev.length) {
-    const prevOver = prev[0].overNo + 1;
-    const over = latest.overNo + 1;
-    return {
-      summary: `Covers rolled off · ${balls.length} missed balls landed in order: last ${prev.length} of Over ${prevOver} (previous over), then ${current.length} of Over ${over}`,
-      caption: `Over ${prevOver} (previous) → Over ${over}`,
-    };
-  }
-  return {
-    summary: `Covers rolled off · ${balls.length} missed balls landed in order`,
-    caption: `Over ${latest.overNo + 1}`,
-  };
 }
 
 function AuthScreen({ onAuthed }) {
@@ -217,11 +201,11 @@ function bowlerEconomy(bowler) {
   return ((Number(bowler.runs || 0) * 6) / legal).toFixed(2);
 }
 
-function Scorecard({ innings, striker, title }) {
+function Scorecard({ innings, striker, title, anchor }) {
   if (!innings) return <p>Waiting for the first ball</p>;
   const extras = innings.extras || {};
   return (
-    <section className="desktop-scorecard phone-scorecard" id="scorecard">
+    <section className="desktop-scorecard phone-scorecard" id={anchor || undefined}>
       <h2 className="sc-title">
         {title || innings.battingTeam}{" "}
         <span>
@@ -304,6 +288,10 @@ function MatchCentre({ user, onLogout }) {
   const [missedBalls, setMissedBalls] = useState([]);
   const [catchNote, setCatchNote] = useState("");
   const [moment, setMoment] = useState(null);
+  const [phaseNote, setPhaseNote] = useState("");
+  const momentTimerRef = useRef(null);
+  const phaseRef = useRef(null);
+  const targetRunsRef = useRef(156);
   const [panel, setPanel] = useState(null);
   const [commentaryBySeq, setCommentaryBySeq] = useState({});
   const [pitchTags, setPitchTags] = useState({});
@@ -335,6 +323,7 @@ function MatchCentre({ user, onLogout }) {
       const latestLoop = balls.balls.at(-1)?.loopNumber || snap.loopNumber || 1;
       const loopBalls = balls.balls.filter((ball) => ball.loopNumber === latestLoop);
       setMatch(snap);
+      targetRunsRef.current = snap.targetRuns || 156;
       setFeed(loopBalls);
       const notes = {};
       for (const ball of loopBalls) {
@@ -360,6 +349,20 @@ function MatchCentre({ user, onLogout }) {
   useEffect(() => {
     load();
   }, []);
+
+  useEffect(() => {
+    if (!moment) return undefined;
+    clearTimeout(momentTimerRef.current);
+    momentTimerRef.current = setTimeout(() => setMoment(null), 4500);
+    function onKey(event) {
+      if (event.key === "Escape") setMoment(null);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => {
+      clearTimeout(momentTimerRef.current);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [moment]);
 
   useEffect(() => {
     listenOnRef.current = listenOn;
@@ -417,9 +420,29 @@ function MatchCentre({ user, onLogout }) {
           : prev
       );
       setLoadState("ready");
+      const previousPhase = phaseRef.current;
+      const nextPhase = {
+        loopNumber: ball.loopNumber,
+        innings: ball.delivery.innings,
+        battingTeam: ball.delivery.battingTeam,
+      };
+      const note = phaseChangeNote(previousPhase, nextPhase);
+      phaseRef.current = nextPhase;
+      if (note && !catchingRef.current) {
+        setPhaseNote(note);
+        setTimeout(() => setPhaseNote((current) => (current === note ? "" : current)), 6000);
+      }
       if (!catchingRef.current) {
         const kind = momentKind(ball.delivery);
-        if (kind) setMoment({ kind, ball });
+        if (kind) {
+          setMoment({
+            kind,
+            seq: ball.seq,
+            delivery: ball.delivery,
+            score: ball.score,
+            chase: chaseEquation(ball.score, targetRunsRef.current, ball.currentInnings),
+          });
+        }
         if (cuesOnRef.current) playCue(cueKind(ball.delivery));
       }
     }
@@ -437,8 +460,8 @@ function MatchCentre({ user, onLogout }) {
       socket.addEventListener("message", (event) => {
         const msg = JSON.parse(event.data);
         if (msg.type === "ball") {
-          if (!seenRef.current.has(msg.seq)) {
-            setMissedBalls((prev) => [...prev, { ...msg.delivery, deliveryIndex: msg.deliveryIndex }]);
+          if (catchingRef.current && !seenRef.current.has(msg.seq)) {
+            setMissedBalls((prev) => [...prev, { ...msg.delivery, deliveryIndex: msg.deliveryIndex, loopNumber: msg.loopNumber }]);
           }
           applyBall(msg);
         }
@@ -461,12 +484,13 @@ function MatchCentre({ user, onLogout }) {
           setConnection("live");
           setMissedBalls((prev) => {
             if (prev.length && recapSeqRef.current > 0) {
-              setCatchNote(catchupCopy(prev).summary);
+              const missed = prev;
+              setCatchNote(catchupCopy(missed).summary);
               api(`/api/matches/demo/recap?since=${recapSeqRef.current}`)
-                .then((body) => setRecap({ text: body.text, balls: prev }))
-                .catch(() => setRecap({ text: catchupCopy(prev).summary, balls: prev }));
+                .then((body) => setRecap({ text: body.text, balls: missed }))
+                .catch(() => setRecap({ text: catchupCopy(missed).summary, balls: missed }));
             }
-            return prev;
+            return [];
           });
         }
       });
@@ -496,7 +520,7 @@ function MatchCentre({ user, onLogout }) {
   const history = match?.lastBall?.history || lastRecord?.history || null;
   const phase = last ? phaseName(last.overNo) : "Powerplay";
   const covered = connection === "reconnecting" || connection === "error";
-  const catchingUp = (connection === "catching-up" || Boolean(catchNote)) && missedBalls.length > 0;
+  const catchingUp = (connection === "catching-up" || connection === "connecting") && missedBalls.length > 0;
   const pitchBalls = catchingUp ? missedBalls : overBalls;
   const catchCopy = catchingUp ? catchupCopy(missedBalls) : null;
   const previousOverKeys = useMemo(() => {
@@ -566,7 +590,7 @@ function MatchCentre({ user, onLogout }) {
         </div>
         <div className="commentary-event-wrap">
           <h1 className="commentary-event-line">
-            <span className="commentary-over-tag">{last ? `${last.overNo + 1}.${last.deliveryInOver}` : "0.0"}</span>
+            <span className="commentary-over-tag">{formatBallLabel(last)}</span>
             {eventLine(last)}
           </h1>
         </div>
@@ -661,12 +685,17 @@ function MatchCentre({ user, onLogout }) {
           </section>
 
           <CreaseAndSpell partnership={partnership} spell={spell} striker={last?.striker} />
-          <Scorecard innings={currentInnings} striker={last?.striker} />
+          <Scorecard innings={currentInnings} striker={last?.striker} anchor="scorecard" />
         </div>
 
         <div className="col-spine mown-turf">{pitch}</div>
 
         <div className="col-right">
+          {phaseNote ? (
+            <div className="phase-note" role="status">
+              {phaseNote}
+            </div>
+          ) : null}
           {catchCopy || recap ? (
             <div className="catchup-banner">
               <div>
@@ -688,7 +717,7 @@ function MatchCentre({ user, onLogout }) {
                     Listen to recap
                   </button>
                 ) : null}
-                <button className="catchup-dismiss" type="button" onClick={() => { setRecap(null); setCatchNote(""); }}>
+                <button className="catchup-dismiss" type="button" onClick={() => { setRecap(null); setCatchNote(""); setMissedBalls([]); }}>
                   Dismiss
                 </button>
               </div>
@@ -696,7 +725,12 @@ function MatchCentre({ user, onLogout }) {
           ) : null}
           {commentary}
           <FeatureDock panel={panel} setPanel={setPanel} />
-          <Momentum overs={overs} currentOverNo={last ? last.overNo + 1 : 1} currentRuns={runsInOver(overBalls)} />
+          <Momentum
+            overs={overs}
+            currentInnings={last?.innings || match?.currentInnings || 1}
+            currentOverNo={last ? last.overNo : 0}
+            currentRuns={runsInOver(overBalls)}
+          />
           <div className="desktop-lower-grid">
             <HeadToHead history={history} />
             <RecentOvers overs={overs} />
@@ -718,7 +752,7 @@ function MatchCentre({ user, onLogout }) {
           setPanel={setPanel}
           commentaryText={commentaryText}
           eventText={eventLine(last)}
-          overs={match?.score?.overs}
+          overs={formatBallLabel(last)}
           recapText={recap?.text || ""}
           listenOn={listenOn}
           setListenOn={setListenOn}
@@ -750,10 +784,11 @@ function MatchCentre({ user, onLogout }) {
       {moment ? (
         <MomentOverlay
           moment={moment}
-          commentary={(moment.ball && commentaryBySeq[moment.ball.seq]) || commentaryText}
-          eventText={eventLine(moment.ball.delivery)}
-          score={match?.score}
-          chase={chase}
+          commentary={commentaryBySeq[moment.seq] || ballSentence(moment.delivery).replace(`${moment.delivery.striker} to ${moment.delivery.bowler}`, `${moment.delivery.bowler} to ${moment.delivery.striker}`)}
+          eventText={eventLine(moment.delivery)}
+          score={moment.score}
+          chase={moment.chase}
+          ballLabel={formatBallLabel(moment.delivery)}
           onClose={() => setMoment(null)}
         />
       ) : null}
@@ -828,24 +863,33 @@ function CreaseAndSpell({ partnership, spell, striker }) {
   );
 }
 
-function Momentum({ overs, currentOverNo, currentRuns }) {
+function Momentum({ overs, currentInnings, currentOverNo, currentRuns }) {
   const maxRuns = Math.max(12, ...overs.map((over) => over.runs), 1);
+  const barsRef = useRef(null);
+  useEffect(() => {
+    const strip = barsRef.current;
+    const current = strip?.querySelector(".mom-bar.is-current");
+    if (!strip || !current) return;
+    const left = current.parentElement.parentElement.offsetLeft;
+    strip.scrollLeft = Math.max(0, left - strip.clientWidth / 2 + current.clientWidth / 2);
+  }, [currentInnings, currentOverNo, overs.length]);
   return (
     <section className="momentum-strip" aria-label="Innings momentum">
       <div className="momentum-head">
         <span className="momentum-title">Over momentum</span>
         <span className="momentum-sub">
-          Runs per over · Latest: Ov {currentOverNo} ({currentRuns} runs)
+          Runs per over · Latest: Ov {currentOverNo + 1} ({currentRuns} runs)
         </span>
       </div>
-      <div className="momentum-bars">
+      <div className="momentum-bars" ref={barsRef}>
         {overs.map((over) => {
           const pct = Math.max(16, Math.round((over.runs / maxRuns) * 100));
+          const current = over.innings === currentInnings && over.overNo === currentOverNo;
           return (
             <div className="mom-col" key={`${over.innings}-${over.overNo}`}>
               <span className="mom-val">{over.runs}</span>
               <div className="mom-bar-wrap">
-                <div className={`mom-bar${over.runs >= 12 ? " is-big" : ""}${over.overNo + 1 === currentOverNo ? " is-current" : ""}`} style={{ height: `${pct}%` }}>
+                <div className={`mom-bar${over.runs >= 12 ? " is-big" : ""}${current ? " is-current" : ""}`} style={{ height: `${pct}%` }}>
                   {over.balls.some((ball) => isTeamWicket(ball)) ? <span className="mom-wkt-dot" aria-label="Wicket" /> : null}
                 </div>
               </div>
@@ -1012,9 +1056,20 @@ function FeatureSheet({
     stands: ["The stands", "Match chat during the replay"],
   };
   const [title, sub] = titles[panel];
+  const panelRef = useRef(null);
+  useEffect(() => {
+    const node = panelRef.current;
+    const focusable = node?.querySelector("button, input, select");
+    focusable?.focus();
+    function onKey(event) {
+      if (event.key === "Escape") setPanel(null);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [panel, setPanel]);
   return (
     <div className="sheet-backdrop" role="dialog" aria-modal="true" aria-label={title} onClick={(event) => event.target === event.currentTarget && setPanel(null)}>
-      <div className="sheet-panel">
+      <div className="sheet-panel" ref={panelRef} tabIndex={-1}>
         <div className="sheet-head">
           <div>
             <h2 className="sheet-title">{title}</h2>
@@ -1141,7 +1196,7 @@ function AskBody({ listenOn, speaker }) {
   const [question, setQuestion] = useState("");
   const [asked, setAsked] = useState("");
   const [answer, setAnswer] = useState("");
-  const [chips, setChips] = useState([]);
+  const [chips, setChips] = useState(["What is the score?", "Who is batting?", "Who won the toss?"]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [listening, setListening] = useState(false);
@@ -1295,10 +1350,10 @@ function ChatBody() {
   );
 }
 
-function MomentOverlay({ moment, commentary, eventText, score, chase, onClose }) {
+function MomentOverlay({ moment, commentary, eventText, score, chase, ballLabel, onClose }) {
   const kind = moment.kind;
-  const word = kind.toUpperCase();
-  const wicket = kind === "caught" || kind === "stumped" || kind === "lbw";
+  const word = kind === "runout" ? "RUN OUT" : kind.toUpperCase();
+  const wicket = kind === "caught" || kind === "stumped" || kind === "lbw" || kind === "runout" || kind === "bowled";
   const team = score?.battingTeam === "Royal Challengers Bengaluru" ? "RCB" : "GT";
   return (
     <div className={`moment-stage ${wicket ? "is-wicket" : "is-boundary"} moment-${kind}`} role="dialog" aria-label={`${word} moment`}>
@@ -1315,7 +1370,7 @@ function MomentOverlay({ moment, commentary, eventText, score, chase, onClose })
       <div className="moment-copy">
         <h1 className={`moment-word moment-word-${word.length}`}>{word}</h1>
         <p className="moment-event-line">
-          <span className="moment-over">{score?.overs}</span>
+          <span className="moment-over">{ballLabel}</span>
           {eventText}
         </p>
         <p className="moment-commentary">{commentary}</p>

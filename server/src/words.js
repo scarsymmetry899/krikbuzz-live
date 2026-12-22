@@ -14,6 +14,14 @@ function wicketsWord(count) {
   return plural(count, "wicket", "wickets");
 }
 
+function sixesWord(count) {
+  return plural(count, "six", "sixes");
+}
+
+function foursWord(count) {
+  return plural(count, "four", "fours");
+}
+
 function oversWord(count) {
   return plural(count, "over", "overs");
 }
@@ -30,4 +38,4 @@ function sentenceCase(text) {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
-module.exports = { plural, runsWord, ballsWord, wicketsWord, oversWord, timesWord, sentenceCase };
+module.exports = { plural, runsWord, ballsWord, wicketsWord, sixesWord, foursWord, oversWord, timesWord, sentenceCase };

@@ -232,10 +232,16 @@ function createApp({ liveDb, matchStore, history, commentary, provider }) {
         ground: matchStore.demoMatch.ground,
         historyApi: history,
         targetRuns: matchStore.demoMatch.targetRuns,
+        tossWinner: matchStore.demoMatch.tossWinner,
+        tossDecision: matchStore.demoMatch.tossDecision,
         pitchTag: lastIndex == null ? null : pitchTags.get("demo", lastIndex),
       });
       res.json({ answer: result.answer, suggestions: result.suggestions || [] });
     });
+  });
+
+  app.use("/api", (_req, res) => {
+    res.status(404).json({ error: "Not found" });
   });
 
   const clientDist = path.resolve(__dirname, "../../client/dist");

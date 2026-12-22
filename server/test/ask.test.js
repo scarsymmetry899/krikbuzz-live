@@ -87,7 +87,7 @@ describe("ask and recap", () => {
 
       const kohliSixes = await ask("How many sixes has Kohli hit?");
       if (!kohli) assert.match(kohliSixes, /has not batted yet/);
-      else assert.match(kohliSixes, new RegExp(`\\b${kohli.sixes} sixes\\b`));
+      else assert.match(kohliSixes, new RegExp(`\\b${kohli.sixes} six(?:es)?\\b`));
       asked += 1;
 
       const bestAnswer = await ask("Who has the most wickets?");
