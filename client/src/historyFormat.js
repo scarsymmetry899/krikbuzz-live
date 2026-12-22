@@ -2,21 +2,9 @@ function countText(value) {
   return String(value ?? 0);
 }
 
-function baseBits(stat) {
-  return [
-    `${countText(stat.balls)} balls`,
-    `${countText(stat.runs)} runs`,
-    `SR ${stat.strikeRate ?? 0}`,
-  ];
-}
-
-function tailBits(stat) {
-  const bits = [
-    `${countText(stat.matches)} matches`,
-    `${stat.firstDate} to ${stat.lastDate}`,
-  ];
-  if (stat.sampleNote) bits.push(stat.sampleNote);
-  return bits;
+function sinceText(date) {
+  if (!date) return "";
+  return `since ${String(date).slice(0, 4)}`;
 }
 
 export function formatBatterBowlerLine(stat, emptyLabel) {
@@ -24,24 +12,18 @@ export function formatBatterBowlerLine(stat, emptyLabel) {
   const bowlerWickets = stat.bowlerWickets ?? 0;
   const dismissals = stat.dismissals ?? 0;
   const otherDismissals = Math.max(0, dismissals - bowlerWickets);
-  const bits = [
-    ...baseBits(stat),
-    `out ${countText(bowlerWickets)}`,
-    ...tailBits(stat),
-  ];
+  let line = `${countText(stat.balls)} balls, ${countText(stat.runs)} runs, strike rate ${stat.strikeRate ?? 0}, out ${countText(bowlerWickets)}, ${sinceText(stat.firstDate)}`;
+  if (stat.sampleNote) line += `. ${stat.sampleNote}`;
   if (otherDismissals > 0) {
     const label = otherDismissals === 1 ? "other dismissal" : "other dismissals";
-    bits.push(`${otherDismissals} ${label} not credited to the bowler`);
+    line += `. ${otherDismissals} ${label} not credited to the bowler`;
   }
-  return bits.join(" · ");
+  return line;
 }
 
 export function formatBatterHistoryLine(stat, emptyLabel) {
   if (!stat) return emptyLabel;
-  const bits = [
-    ...baseBits(stat),
-    `out ${countText(stat.dismissals)}`,
-    ...tailBits(stat),
-  ];
-  return bits.join(" · ");
+  let line = `${countText(stat.balls)} balls, ${countText(stat.runs)} runs, strike rate ${stat.strikeRate ?? 0}, out ${countText(stat.dismissals)}, ${sinceText(stat.firstDate)}`;
+  if (stat.sampleNote) line += `. ${stat.sampleNote}`;
+  return line;
 }
