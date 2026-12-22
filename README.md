@@ -34,7 +34,7 @@ These are planned and have no fake buttons:
 - Pitch map tagging
 - Cricket terms explained in context
 
-The contract paths for predictions, leaderboard and chat exist and return HTTP 501 with a clear "not built" error. Ask is built on the server. The client is unchanged in this stage.
+The contract paths for predictions, leaderboard and chat exist and return HTTP 501 with a clear "not built" error. Ask is built on the server. The V3 match screen shows the commentary line when the server sends one.
 
 ## Setup
 
@@ -130,9 +130,10 @@ Do not treat a sleeping free PaaS as "always up". See `ARCHITECTURE.md` for the 
 | M3 Realtime and reconnect | Built |
 | M4 Predictions | Not built |
 | M5 Chat | Not built |
-| M6 AI commentary and Ask | Built on the server. Client display is not in this stage. |
+| M6 AI commentary and Ask | Built on the server. The V3 client shows the commentary line. |
 | M7 UI states and basics | Built for this stage |
 | History foundation | Built |
+| Design stage: pitch interface | Built |
 | Sound, voice, pitch map | Not built |
 
 ## Commentary and Ask
@@ -168,6 +169,7 @@ What was checked:
 - Commentary tests check all 233 replay balls, Kohli v Rabada and Kohli v Rashid Khan facts, validator rejects, a slow provider that does not delay the ball, zero AI calls on the second loop, and Ask refusal for unrecorded questions.
 - The live Gemini API was not called from this workspace. No key was available here.
 - A later check by the project owner, using gemini-3.5-flash-lite on the earlier wording code, produced two false lines that still passed validation: "K Rabada hits V Kohli for six" and "Arshad Khan hits V Kohli for six". The model saw only anonymous tokens, so it swapped batter and bowler. The design now keeps the opening clause in code, gives the model named tokens such as {BATTER} and {BOWLER}, and rejects a line that makes the bowler the scorer or the batter the bowler. That live check was not repeated here.
+- Design stage: an AI coding agent rebuilt the interface from the approved pitch direction. Checked in the browser at 320, 390, 768 and 1440 px, including login, a four, a six, a caught wicket, a stumped wicket, an lbw, a wide, an over with extra deliveries, the chase, and reconnecting. The replay has no bowled wicket, no-ball or bye, so those shapes were checked as drawings, not as live balls.
 
 No secrets are stored in the repo. `.env` is gitignored.
 
