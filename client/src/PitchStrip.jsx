@@ -1,4 +1,40 @@
-import { BallMark } from "./shapes.jsx";
+import { BallToken, classifyBall, PitchSvg } from "./shapes.jsx";
+
+function brokenKind(ball) {
+  if (!ball?.wicketType) return false;
+  const kind = ball.wicketType.toLowerCase();
+  return kind === "bowled" || kind === "stumped" || kind === "run out" || kind === "hit wicket";
+}
+
+function Slots({ balls, previousOverKeys, vertical }) {
+  const slots = Math.max(vertical ? balls.length : 6, balls.length);
+  const items = [];
+  for (let i = 0; i < slots; i += 1) {
+    const ball = balls[i];
+    if (!ball) {
+      items.push(
+        <div className="pitch-ball-slot" key={`empty-${i}`}>
+          <div className="ball-slot-empty" aria-hidden="true" />
+        </div>
+      );
+      continue;
+    }
+    const info = classifyBall(ball);
+    const latest = i === balls.length - 1;
+    const previous = previousOverKeys?.has(`${ball.innings}-${ball.overNo}`);
+    items.push(
+      <div className={`pitch-ball-slot${previous ? " is-prev-over" : ""}`} key={`${ball.innings}-${ball.overNo}-${ball.deliveryInOver}-${i}`}>
+        <div className={`ball-token-wrap${latest ? " is-latest" : ""}`}>
+          <BallToken kind={info.kind} />
+        </div>
+        <span className={`ball-chip${info.isWicket ? " is-wicket" : ""}${info.isBoundary ? " is-boundary" : ""}${latest ? " is-latest-chip" : ""}`}>
+          {info.chip}
+        </span>
+      </div>
+    );
+  }
+  return items;
+}
 
 export default function PitchStrip({
   balls,
@@ -6,81 +42,67 @@ export default function PitchStrip({
   striker,
   covered,
   catchingUp,
-  missedCount,
+  caption,
   previousOverKeys,
+  overRuns,
 }) {
+  const broken = brokenKind(balls[balls.length - 1]);
   return (
-    <section className="pitch-block" aria-labelledby="pitch-title">
-      <div className="pitch-ends">
-        <p className="end-bowler">Bowler {bowler || ""}</p>
-        <p id="pitch-title">22 yards</p>
-        <p className="end-striker mobile-striker">Striker {striker || ""}</p>
+    <>
+      <div className="pitch-stage-horiz">
+        <div className="pitch-meta-row">
+          <span>
+            Bowler <strong>{bowler || "—"}</strong>
+          </span>
+          <span className="pitch-over-total">{overRuns} runs this over</span>
+          <span>
+            Striker <strong>{striker || "—"}</strong>
+          </span>
+        </div>
+        <div className="horiz-pitch-frame">
+          <PitchSvg broken={broken} />
+          <div className="pitch-balls-horiz">
+            <Slots balls={balls} previousOverKeys={previousOverKeys} />
+          </div>
+          {covered ? (
+            <div className="pitch-covers">
+              <div className="pitch-covers-title">Pitch covers on</div>
+              <div className="pitch-covers-sub">Reconnecting</div>
+            </div>
+          ) : null}
+        </div>
+        <div className="pitch-caption-row">
+          <span>{caption}</span>
+        </div>
       </div>
-      {catchingUp ? (
-        <p className="away-banner">WHILE YOU WERE AWAY</p>
-      ) : null}
-      <div className={`pitch-strip ${covered ? "covered" : ""} ${catchingUp ? "rolling" : ""}`}>
-        <svg className="pitch-ground horizontal" viewBox="0 0 660 120" role="img" aria-label="Pitch, bowler end on the left, striker end on the right">
-          <rect x="0" y="10" width="660" height="100" fill="#DEC792" />
-          <HorizontalCrease end="left" />
-          <HorizontalCrease end="right" />
-        </svg>
-        <svg className="pitch-ground vertical" viewBox="0 0 120 660" role="img" aria-label="Pitch, bowler end at the top, striker end at the bottom">
-          <rect x="10" y="0" width="100" height="660" fill="#DEC792" />
-          <VerticalCrease end="top" />
-          <VerticalCrease end="bottom" />
-        </svg>
-        <ol className="pitch-balls">
-          {balls.map((ball, index) => {
-            const key = `${ball.innings}-${ball.overNo}-${ball.deliveryInOver}-${index}`;
-            const previous = previousOverKeys?.has(`${ball.innings}-${ball.overNo}`);
-            return (
-              <li key={key} className={previous ? "previous-over" : ""}>
-                <BallMark ball={ball} />
-              </li>
-            );
-          })}
-        </ol>
-        {covered ? <div className="covers" aria-hidden="true" /> : null}
+
+      <div className="col-spine-inner">
+        <div className="vert-end-bar">
+          <span>
+            <span className="vert-end-role">Bowler</span>
+            {bowler || "—"}
+          </span>
+        </div>
+        <div className="vert-pitch-frame">
+          <PitchSvg vertical broken={broken} />
+          <div className="pitch-balls-vert">
+            <Slots balls={balls} previousOverKeys={previousOverKeys} vertical />
+          </div>
+          {covered ? (
+            <div className="pitch-covers">
+              <div className="pitch-covers-title">Pitch covers on</div>
+              <div className="pitch-covers-sub">Reconnecting</div>
+            </div>
+          ) : null}
+        </div>
+        <div className="vert-end-bar bottom">
+          <span>
+            <span className="vert-end-role">Striker</span>
+            {striker || "—"}
+          </span>
+        </div>
+        <p className="vert-pitch-note">{caption}</p>
       </div>
-      <p className="end-striker desktop-striker">Striker {striker || ""}</p>
-      <p className="pitch-note">
-        {catchingUp
-          ? `Covers rolled off · ${missedCount} missed balls landed in order`
-          : "Balls in order, not where they pitched"}
-      </p>
-    </section>
-  );
-}
-
-function HorizontalCrease({ end }) {
-  const bowling = end === "left" ? 42 : 618;
-  const inward = end === "left" ? 1 : -1;
-  const popping = bowling + inward * 40;
-  const back = bowling - inward * 14;
-  return (
-    <g fill="none" stroke="#0D2033" strokeWidth="1.6">
-      <path d={`M${bowling} 28 V92`} />
-      <path d={`M${popping} 12 V108`} />
-      <path d={`M${back} 22 H${popping}`} />
-      <path d={`M${back} 98 H${popping}`} />
-      <path d={`M${bowling} 46 V54 M${bowling} 56 V64 M${bowling} 66 V74`} strokeWidth="2.4" />
-    </g>
-  );
-}
-
-function VerticalCrease({ end }) {
-  const bowling = end === "top" ? 56 : 604;
-  const inward = end === "top" ? 1 : -1;
-  const popping = bowling + inward * 40;
-  const back = bowling - inward * 16;
-  return (
-    <g fill="none" stroke="#0D2033" strokeWidth="2">
-      <path d={`M34 ${bowling} H86`} />
-      <path d={`M18 ${popping} H102`} />
-      <path d={`M34 ${back} V${popping}`} />
-      <path d={`M86 ${back} V${popping}`} />
-      <path d={`M52 ${bowling} V${bowling + inward * 8} M60 ${bowling} V${bowling + inward * 8} M68 ${bowling} V${bowling + inward * 8}`} strokeWidth="2.6" />
-    </g>
+    </>
   );
 }

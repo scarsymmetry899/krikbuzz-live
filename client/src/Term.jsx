@@ -23,7 +23,7 @@ export default function Term({ name }) {
     <span className="term">
       <button
         type="button"
-        className="term-button"
+        className="term-link"
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen((value) => !value)}

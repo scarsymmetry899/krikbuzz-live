@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, clearSession, getStoredUser, getToken, saveSession } from "./api.js";
-import { formatBatterBowlerLine, formatBatterHistoryLine } from "./historyFormat.js";
 import {
   ballSentence,
   ballsInCurrentOver,
@@ -14,13 +13,12 @@ import {
 } from "./matchMath.js";
 import PitchStrip from "./PitchStrip.jsx";
 import Term from "./Term.jsx";
-import { CaughtHands, BrokenStumps, FieldOval, PartnershipBats, RaisedFinger, SpellSlots, WhiteBall } from "./shapes.jsx";
+import { BallToken, BrandMark, classifyBall, CricketBat, MicIcon, MomentArt, PhaseOval } from "./shapes.jsx";
 
 function shortName(name) {
   if (!name) return "";
-  if (name.endsWith(" Khan") || name === "M Prasidh Krishna" || name === "B Sai Sudharsan") {
-    return name === "B Sai Sudharsan" ? "Sudharsan" : name;
-  }
+  if (name.endsWith(" Khan") || name === "M Prasidh Krishna") return name;
+  if (name === "B Sai Sudharsan") return "Sudharsan";
   return name.split(" ").at(-1);
 }
 
@@ -36,15 +34,39 @@ function momentKind(ball) {
 
 function eventLine(ball) {
   if (!ball) return "Waiting for the first ball";
-  const over = `${ball.overNo + 1}.${ball.deliveryInOver}`;
   const who = `${shortName(ball.bowler)} to ${shortName(ball.striker)}`;
-  if (ball.wicketType) return `${over} ${who}: wicket`;
-  if (ball.wides) return `${over} ${who}: wide`;
-  if (ball.noballs) return `${over} ${who}: no-ball`;
-  if (ball.runsOffBat === 4) return `${over} ${who}: four`;
-  if (ball.runsOffBat === 6) return `${over} ${who}: six`;
-  if (ball.runsOffBat === 0) return `${over} ${who}: no run`;
-  return `${over} ${who}: ${ball.runsOffBat} run${ball.runsOffBat === 1 ? "" : "s"}`;
+  if (ball.wicketType) return `${who}: wicket`;
+  if (ball.wides) return `${who}: wide`;
+  if (ball.noballs) return `${who}: no-ball`;
+  if (ball.runsOffBat === 4) return `${who}: four`;
+  if (ball.runsOffBat === 6) return `${who}: six`;
+  if (ball.runsOffBat === 0) return `${who}: no run`;
+  return `${who}: ${ball.runsOffBat} run${ball.runsOffBat === 1 ? "" : "s"}`;
+}
+
+function connectionLabel(connection) {
+  if (connection === "reconnecting" || connection === "error") return "Reconnecting";
+  if (connection === "catching-up" || connection === "connecting") return "Catching up";
+  return "Following";
+}
+
+function catchupCopy(balls) {
+  if (!balls.length) return { summary: "", caption: "Balls in order, not where they pitched" };
+  const latest = balls[balls.length - 1];
+  const prev = balls.filter((ball) => ball.overNo !== latest.overNo || ball.innings !== latest.innings);
+  const current = balls.filter((ball) => ball.overNo === latest.overNo && ball.innings === latest.innings);
+  if (prev.length) {
+    const prevOver = prev[0].overNo + 1;
+    const over = latest.overNo + 1;
+    return {
+      summary: `Covers rolled off · ${balls.length} missed balls landed in order: last ${prev.length} of Over ${prevOver} (previous over), then ${current.length} of Over ${over}`,
+      caption: `Over ${prevOver} (previous) → Over ${over}`,
+    };
+  }
+  return {
+    summary: `Covers rolled off · ${balls.length} missed balls landed in order`,
+    caption: `Over ${latest.overNo + 1}`,
+  };
 }
 
 function AuthScreen({ onAuthed }) {
@@ -73,92 +95,100 @@ function AuthScreen({ onAuthed }) {
   }
 
   return (
-    <main className="auth-shell">
-      <p className="brand-mark">Krikbuzz Live</p>
-      <h1>Take guard</h1>
-      <p>Log in to follow the replay</p>
-      <div className="mode-switch" role="tablist" aria-label="Account">
-        <button type="button" role="tab" aria-selected={mode === "login"} onClick={() => setMode("login")}>
-          Log in
-        </button>
-        <button type="button" role="tab" aria-selected={mode === "signup"} onClick={() => setMode("signup")}>
-          Sign up
-        </button>
-      </div>
-      <form onSubmit={submit}>
-        {mode === "signup" ? (
-          <label>
-            Name
-            <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required />
-          </label>
-        ) : null}
-        <label>
-          Email
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
-        </label>
-        <label>
-          Password
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete={mode === "login" ? "current-password" : "new-password"}
-            minLength={8}
-            required
-          />
-        </label>
-        {error ? (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        ) : null}
-        <button className="primary" type="submit" disabled={busy}>
-          {busy ? "Please wait" : mode === "login" ? "Log in" : "Sign up"}
-        </button>
-      </form>
-    </main>
+    <>
+      <header className="topbar">
+        <div className="topbar-inner">
+          <div className="topbar-left">
+            <span className="brand">
+              <BrandMark />
+              <span>Krikbuzz Live</span>
+            </span>
+            <span className="brand-sub">Replay · IPL 2026 final</span>
+          </div>
+        </div>
+      </header>
+      <main className="login-shell mown-turf">
+        <form className="login-card" onSubmit={submit}>
+          <div className="login-kicker">Replay · IPL 2026 final</div>
+          <h1 className="login-title">Every ball, linked to player history.</h1>
+          <p className="login-sub">Sign in to follow the ball-by-ball pitch replay.</p>
+          <div className="mode-switch" role="tablist" aria-label="Account">
+            <button type="button" className="speed-btn" role="tab" aria-selected={mode === "login"} onClick={() => setMode("login")}>
+              Log in
+            </button>
+            <button type="button" className="speed-btn" role="tab" aria-selected={mode === "signup"} onClick={() => setMode("signup")}>
+              Sign up
+            </button>
+          </div>
+          {mode === "signup" ? (
+            <div className="login-field">
+              <label htmlFor="signup-name">Name</label>
+              <input id="signup-name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required />
+            </div>
+          ) : null}
+          <div className="login-field">
+            <label htmlFor="login-email">Email</label>
+            <input id="login-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
+          </div>
+          <div className="login-field">
+            <label htmlFor="login-password">Password</label>
+            <input
+              id="login-password"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete={mode === "login" ? "current-password" : "new-password"}
+              minLength={8}
+              required
+            />
+          </div>
+          {error ? (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          ) : null}
+          <button className="login-submit" type="submit" disabled={busy}>
+            {busy ? "Please wait" : mode === "login" ? "Log in" : "Sign up"}
+          </button>
+          <div className="login-credit">Data: Cricsheet (cricsheet.org), ODC-BY 1.0</div>
+        </form>
+      </main>
+    </>
   );
-}
-
-function Plate({ value }) {
-  const previous = useRef(value);
-  const changed = previous.current !== value;
-  useEffect(() => {
-    previous.current = value;
-  }, [value]);
-  return <span className={`plate ${changed ? "flip" : ""}`}>{value}</span>;
 }
 
 function ScorePlates({ runs, wickets }) {
-  const text = `${runs}/${wickets}`;
   return (
-    <p className="plates" aria-label={`${runs} for ${wickets}`}>
-      {[...text].map((digit, index) => (
-        <Plate key={`${index}-${digit}`} value={digit} />
-      ))}
-    </p>
+    <span className="plates-group" aria-label={`${runs} for ${wickets}`}>
+      {String(runs)
+        .split("")
+        .map((digit, index) => (
+          <span className="score-plate" key={`${index}-${digit}`}>
+            {digit}
+          </span>
+        ))}
+      <span className="plate-slash">/</span>
+      <span className="score-plate is-wicket-plate">{wickets}</span>
+    </span>
   );
 }
 
-function connectionLabel(connection) {
-  if (connection === "reconnecting" || connection === "error") return "Reconnecting";
-  if (connection === "catching-up") return "Catching up";
-  if (connection === "connecting") return "Catching up";
-  return "Following";
-}
-
-function Scorecard({ innings, striker }) {
+function Scorecard({ innings, striker, title }) {
   if (!innings) return <p>Waiting for the first ball</p>;
+  const extras = innings.extras || {};
   return (
-    <div className="scorecard-block">
-      <p>
-        {innings.battingTeam} {innings.runs}/{innings.wickets} ({innings.overs})
-      </p>
-      <table>
-        <caption>Batting</caption>
+    <section className="desktop-scorecard phone-scorecard" id="scorecard">
+      <h2 className="sc-title">
+        {title || innings.battingTeam}{" "}
+        <span>
+          {innings.runs}/{innings.wickets} ({innings.overs})
+        </span>
+      </h2>
+      <table className="sc-table">
         <thead>
           <tr>
             <th>Batter</th>
+            <th></th>
             <th>R</th>
             <th>B</th>
             <th>4s</th>
@@ -168,11 +198,11 @@ function Scorecard({ innings, striker }) {
         <tbody>
           {innings.batting.map((batter) => (
             <tr key={batter.name}>
-              <th>
-                {batter.name}
-                {batter.name === striker ? " *" : ""}
-                <span>{batter.out ? batter.dismissal : "Not out"}</span>
-              </th>
+              <td className="sc-name">
+                {shortName(batter.name)}
+                {!batter.out && batter.name === striker ? " *" : ""}
+              </td>
+              <td className="sc-how">{batter.out ? batter.dismissal : "not out"}</td>
               <td>{batter.runs}</td>
               <td>{batter.balls}</td>
               <td>{batter.fours}</td>
@@ -181,12 +211,16 @@ function Scorecard({ innings, striker }) {
           ))}
         </tbody>
       </table>
-      <table>
-        <caption>Bowling</caption>
+      <p className="sc-extras">
+        Extras {extras.total ?? 0} (w {extras.wides ?? 0}, nb {extras.noballs ?? 0}, b {extras.byes ?? 0}, lb {extras.legbyes ?? 0})
+      </p>
+      <table className="sc-table">
         <thead>
           <tr>
             <th>Bowler</th>
+            <th></th>
             <th>O</th>
+            <th>M</th>
             <th>R</th>
             <th>W</th>
           </tr>
@@ -194,19 +228,21 @@ function Scorecard({ innings, striker }) {
         <tbody>
           {innings.bowling.map((bowler) => (
             <tr key={bowler.name}>
-              <th>{bowler.name}</th>
+              <td className="sc-name">{shortName(bowler.name)}</td>
+              <td className="sc-how"></td>
               <td>{bowler.overs}</td>
+              <td>{bowler.maidens}</td>
               <td>{bowler.runs}</td>
               <td>{bowler.wickets}</td>
             </tr>
           ))}
         </tbody>
       </table>
-    </div>
+    </section>
   );
 }
 
-function MatchCentre({ user, onLogout }) {
+function MatchCentre({ onLogout }) {
   const [match, setMatch] = useState(null);
   const [feed, setFeed] = useState([]);
   const [loadState, setLoadState] = useState("loading");
@@ -304,9 +340,7 @@ function MatchCentre({ user, onLogout }) {
       socket.addEventListener("message", (event) => {
         const msg = JSON.parse(event.data);
         if (msg.type === "ball") {
-          if (!seenRef.current.has(msg.seq)) {
-            setMissedBalls((prev) => [...prev, msg.delivery]);
-          }
+          if (!seenRef.current.has(msg.seq)) setMissedBalls((prev) => [...prev, msg.delivery]);
           applyBall(msg);
         }
         if (msg.type === "commentary") {
@@ -317,7 +351,7 @@ function MatchCentre({ user, onLogout }) {
           setConnection("live");
           setMissedBalls((prev) => {
             if (prev.length) {
-              setCatchNote(`Covers rolled off · ${prev.length} missed balls landed in order`);
+              setCatchNote(catchupCopy(prev).summary);
               setTimeout(() => setCatchNote(""), 8000);
             }
             return prev;
@@ -340,13 +374,6 @@ function MatchCentre({ user, onLogout }) {
     };
   }, [loadState]);
 
-  useEffect(() => {
-    if (!moment) return undefined;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const timer = setTimeout(() => setMoment((current) => (current ? { ...current, settled: true } : null)), reduce ? 0 : 1500);
-    return () => clearTimeout(timer);
-  }, [moment?.ball?.seq]);
-
   const lastRecord = feed[feed.length - 1] || null;
   const last = lastRecord?.delivery || null;
   const overBalls = ballsInCurrentOver(deliveries);
@@ -359,6 +386,7 @@ function MatchCentre({ user, onLogout }) {
   const covered = connection === "reconnecting" || connection === "error";
   const catchingUp = (connection === "catching-up" || Boolean(catchNote)) && missedBalls.length > 0;
   const pitchBalls = catchingUp ? missedBalls : overBalls;
+  const catchCopy = catchingUp ? catchupCopy(missedBalls) : null;
   const previousOverKeys = useMemo(() => {
     const keys = new Set();
     if (!catchingUp || !missedBalls.length) return keys;
@@ -370,10 +398,16 @@ function MatchCentre({ user, onLogout }) {
   }, [catchingUp, missedBalls]);
 
   const commentaryText =
-    (lastRecord && commentaryBySeq[lastRecord.seq]) || (last ? ballSentence(last).replace(`${last.striker} to ${last.bowler}`, `${last.bowler} to ${last.striker}`) : "");
+    (lastRecord && commentaryBySeq[lastRecord.seq]) ||
+    (last ? ballSentence(last).replace(`${last.striker} to ${last.bowler}`, `${last.bowler} to ${last.striker}`) : "Waiting for the first ball");
 
   const currentInnings = match?.innings?.find((innings) => innings.innings === match.currentInnings) || match?.innings?.[0];
   const firstInnings = match?.innings?.find((innings) => innings.innings === 1);
+  const latestInfo = classifyBall(last);
+  const pace =
+    chase && match?.score?.runRate != null && chase.requiredRate != null
+      ? Number(match.score.runRate) - Number(chase.requiredRate)
+      : null;
 
   if (loadState === "loading") {
     return (
@@ -389,249 +423,465 @@ function MatchCentre({ user, onLogout }) {
         <p className="error" role="alert">
           Could not load the match. {error}
         </p>
-        <button type="button" className="primary" onClick={load}>
+        <button type="button" className="login-submit" onClick={load}>
           Try again
         </button>
       </main>
     );
   }
 
-  const pace =
-    chase && match?.score?.runRate != null && chase.requiredRate != null
-      ? (Number(match.score.runRate) - Number(chase.requiredRate)).toFixed(2)
-      : null;
+  const pitch = (
+    <PitchStrip
+      balls={pitchBalls}
+      bowler={last?.bowler}
+      striker={last?.striker}
+      covered={covered}
+      catchingUp={catchingUp}
+      caption={catchCopy ? catchCopy.caption : "Balls in order, not where they pitched"}
+      previousOverKeys={previousOverKeys}
+      overRuns={runsInOver(overBalls)}
+    />
+  );
+
+  const commentary = (
+    <section className={`commentary-hero${latestInfo.isWicket ? " is-wicket" : ""}${latestInfo.isBoundary ? " is-boundary" : ""}`} aria-label="Ball commentary">
+      <div className="commentary-hero-top">
+        <div className="commentary-badge">
+          <BallToken kind={latestInfo.kind} />
+        </div>
+        <div className="commentary-event-wrap">
+          <h1 className="commentary-event-line">
+            <span className="commentary-over-tag">{last ? `${last.overNo + 1}.${last.deliveryInOver}` : "0.0"}</span>
+            {eventLine(last)}
+          </h1>
+        </div>
+      </div>
+      <p className={`commentary-body${/before today|before this match/i.test(commentaryText) ? "" : ""}`}>
+        {/before today|before this match/i.test(commentaryText) ? <span className="hist-hi">{commentaryText}</span> : commentaryText}
+      </p>
+    </section>
+  );
 
   return (
-    <div className="match-shell">
+    <>
       <header className="topbar">
-        <p className="brand-mark">Krikbuzz Live</p>
-        <p>Replay · IPL 2026 final</p>
-        <p className="conn-pill" role="status">
-          {connectionLabel(connection)}
-        </p>
-        <button type="button" onClick={onLogout}>
-          Log out
-        </button>
+        <div className="topbar-inner">
+          <div className="topbar-left">
+            <span className="brand">
+              <BrandMark />
+              <span>Krikbuzz Live</span>
+            </span>
+            <span className="brand-sub">Replay · IPL 2026 final</span>
+          </div>
+          <div className="topbar-right">
+            <span className={`conn-pill${connection === "reconnecting" || connection === "error" ? " is-reconnecting" : ""}`} role="status">
+              <span className="conn-dot" />
+              {connectionLabel(connection)}
+            </span>
+            <button className="topbar-btn" type="button" onClick={onLogout}>
+              Log out
+            </button>
+          </div>
+        </div>
       </header>
 
-      <div className="desk-grid">
-        <div className="left-col">
-        <section className="scoreboard">
-          <p className="team-name">{match?.score?.battingTeam || "Waiting for the first ball"}</p>
-          <ScorePlates runs={match?.score?.runs ?? 0} wickets={match?.score?.wickets ?? 0} />
-          <p className="overs-line">Overs {match?.score?.overs || "0.0"}</p>
-          <div className="phase-row">
-            <FieldOval powerplay={phase === "Powerplay"} />
-            <Term name={phase} />
-          </div>
-          {chase ? (
-            <div className="chase-line">
-              <Term name="The chase" />
-              <p>
-                Need {chase.runsNeeded} off {chase.ballsLeft}
-              </p>
-              <p className="pace-pill">
-                CRR {Number(match.score.runRate || 0).toFixed(2)} {Number(pace) >= 0 ? "+" : ""}
-                {pace} vs RRR {chase.requiredRate == null ? "–" : Number(chase.requiredRate).toFixed(2)}
-              </p>
-              <div className="chase-track" aria-label={`${match.score.runs} of ${chase.target}`}>
-                <span style={{ width: `${Math.min(100, (match.score.runs / chase.target) * 100)}%` }} />
+      <div className="match-shell" id="main">
+        <div className="col-left">
+          <section className="turf-hero mown-turf">
+            <div className="score-row">
+              <div>
+                <div className="team-name">{match?.score?.battingTeam || "Waiting for the first ball"}</div>
+                <div className="plates-line">
+                  <ScorePlates runs={match?.score?.runs ?? 0} wickets={match?.score?.wickets ?? 0} />
+                  <span className="overs-readout">
+                    Overs <strong>{match?.score?.overs || "0.0"}</strong>
+                  </span>
+                </div>
               </div>
-              <p>
-                {match.score.runs}/{chase.target}
-              </p>
+              <div className="phase-box">
+                <PhaseOval phase={phase} />
+                <span className="phase-lbl">
+                  <Term name={phase} />
+                </span>
+              </div>
             </div>
-          ) : (
-            <p>Run rate {Number(match?.score?.runRate ?? 0).toFixed(2)}</p>
-          )}
-        </section>
-
-          <section className="crease-block">
-            <h2>
-              <Term name="At the crease" />
-            </h2>
-            {partnership ? (
-              <>
-                <p>
-                  Partnership {partnership.runs} from {partnership.balls}
-                </p>
-                <ul className="crease-list">
-                  {partnership.batters.map((batter) => (
-                    <li key={batter.name}>
-                      {batter.name}
-                      {batter.name === last?.striker ? " *" : ""} {batter.runs}
-                    </li>
-                  ))}
-                </ul>
-                <PartnershipBats batters={partnership.batters} />
-              </>
+            {chase ? (
+              <div className="chase-strip">
+                <div className="chase-top">
+                  <div className="chase-main">
+                    <Term name="The chase" /> Need {chase.runsNeeded} off {chase.ballsLeft}
+                  </div>
+                  <span className="pace-delta-pill">
+                    CRR {Number(match.score.runRate || 0).toFixed(2)}{" "}
+                    <span className={pace >= 0 ? "delta-pos" : "delta-neg"}>
+                      {pace >= 0 ? "+" : ""}
+                      {pace?.toFixed(2)}
+                    </span>{" "}
+                    vs RRR {chase.requiredRate == null ? "–" : Number(chase.requiredRate).toFixed(2)}
+                  </span>
+                </div>
+                <div className="chase-track-row">
+                  <div className="chase-track" aria-label={`${match.score.runs} of ${chase.target}`}>
+                    <div className="chase-track-fill" style={{ width: `${Math.min(100, (match.score.runs / chase.target) * 100)}%` }} />
+                  </div>
+                  <span>
+                    {match.score.runs}/{chase.target}
+                  </span>
+                </div>
+              </div>
             ) : (
-              <p>Waiting for the first ball</p>
+              <div className="chase-strip">
+                <div className="chase-main">Run rate {Number(match?.score?.runRate ?? 0).toFixed(2)}</div>
+              </div>
             )}
-            <h3>Spell</h3>
-            <p>{spell.bowler || "Bowler"}</p>
-            <SpellSlots spell={spell} />
+            {pitch}
           </section>
 
-          <section className="current-scorecard">
-            <h2>Scorecard</h2>
-            <Scorecard innings={currentInnings} striker={last?.striker} />
-          </section>
+          <CreaseAndSpell partnership={partnership} spell={spell} striker={last?.striker} />
+          <Scorecard innings={currentInnings} striker={last?.striker} />
         </div>
 
-        <div className="pitch-col">
-          {catchNote ? <p className="away-banner">{catchNote}</p> : null}
-          <PitchStrip
-            balls={pitchBalls}
-            bowler={last?.bowler}
-            striker={last?.striker}
-            covered={covered}
-            catchingUp={catchingUp}
-            missedCount={missedBalls.length}
-            previousOverKeys={previousOverKeys}
-          />
-        </div>
+        <div className="col-spine mown-turf">{pitch}</div>
 
-        <div className="right-col">
-          <section className="commentary-hero" aria-live="polite">
-            <DeliveryBadge ball={last} />
-            <div>
-              <p className="event-line">{eventLine(last)}</p>
-              <p className={`commentary-text ${/before today|before this match/i.test(commentaryText) ? "history-link" : ""}`}>
-                {commentaryText || "Waiting for the first ball"}
-              </p>
+        <div className="col-right">
+          {catchCopy ? (
+            <div className="catchup-banner">
+              <div>
+                <span className="catchup-banner-tag">While you were away</span>
+                {catchCopy.summary}
+              </div>
             </div>
-          </section>
-
-          <FeatureDock panel={panel} setPanel={setPanel} commentaryText={commentaryText} />
-
-          <section className="momentum">
-            <h2>Over momentum</h2>
-            <ol>
-              {overs.map((over) => (
-                <li key={`${over.innings}-${over.overNo}`}>
-                  <span className="bar-runs">{over.runs}</span>
-                  <span className="bar" style={{ height: `${Math.max(8, Math.min(over.runs, 24) * 4)}px` }} />
-                  {over.balls.some((ball) => isTeamWicket(ball)) ? <span className="wicket-dot" aria-label="Wicket in this over" /> : null}
-                  <span className="bar-label">{over.overNo + 1}</span>
-                </li>
-              ))}
-            </ol>
-          </section>
-
-          <section className="h2h">
-            <h2>Head to head</h2>
-            <p className="muted">Record before today</p>
-            {history ? (
-              <>
-                <p>
-                  {history.striker.name} v {history.bowler.name}. {formatBatterBowlerLine(history.batterVsBowler, "No prior balls in this sample.")}
-                </p>
-                <p>At this ground. {formatBatterHistoryLine(history.batterAtGround, "No prior balls at this ground.")}</p>
-              </>
-            ) : (
-              <p>Waiting for the first ball</p>
-            )}
-          </section>
-
-          <section className="recent">
-            <h2>Recent overs</h2>
-            <ol className="recent-overs">
-              {overs.slice(-6).map((over) => (
-                <li key={`${over.innings}-${over.overNo}`}>
-                  Over {over.overNo + 1}: {runsInOver(over.balls)} runs
-                </li>
-              ))}
-            </ol>
-          </section>
-
-          {firstInnings && match?.currentInnings === 2 ? (
-            <section className="first-card">
-              <h2>First innings scorecard</h2>
-              <Scorecard innings={firstInnings} />
-            </section>
           ) : null}
+          {commentary}
+          <FeatureDock panel={panel} setPanel={setPanel} commentaryText={commentaryText} eventText={eventLine(last)} overs={match?.score?.overs} />
+          <Momentum overs={overs} currentOverNo={last ? last.overNo + 1 : 1} currentRuns={runsInOver(overBalls)} />
+          <div className="desktop-lower-grid">
+            <HeadToHead history={history} />
+            <RecentOvers overs={overs} />
+          </div>
+          {firstInnings && match?.currentInnings === 2 ? <Scorecard innings={firstInnings} title={`First innings · ${firstInnings.battingTeam}`} /> : null}
+          <footer className="page-footer">
+            <a className="scorecard-hint" href="#scorecard">
+              Full scorecard below
+            </a>
+            <span>Data: Cricsheet (cricsheet.org), ODC-BY 1.0</span>
+          </footer>
         </div>
       </div>
 
-      <footer>
-        <p>Data: Cricsheet (cricsheet.org), ODC-BY 1.0</p>
-        <p className="signed-in">{user.name}</p>
-      </footer>
-
-      {moment ? <MomentOverlay moment={moment} commentary={commentaryText} score={match?.score} onClose={() => setMoment(null)} /> : null}
-    </div>
+      <MobileDock panel={panel} setPanel={setPanel} />
+      {panel ? <FeatureSheet panel={panel} setPanel={setPanel} commentaryText={commentaryText} eventText={eventLine(last)} overs={match?.score?.overs} /> : null}
+      {moment ? (
+        <MomentOverlay
+          moment={moment}
+          commentary={commentaryText}
+          eventText={eventLine(moment.ball.delivery)}
+          score={match?.score}
+          chase={chase}
+          onClose={() => setMoment(null)}
+        />
+      ) : null}
+    </>
   );
 }
 
-function DeliveryBadge({ ball }) {
-  if (!ball) return <span className="delivery-badge">–</span>;
-  const wicket = Boolean(ball.wicketType);
-  const boundary = ball.runsOffBat === 4 || ball.runsOffBat === 6;
+function CreaseAndSpell({ partnership, spell, striker }) {
+  const max = Math.max(1, ...(partnership?.batters.map((batter) => batter.runs) || [1]));
+  const spellRuns = spell.slots.reduce((sum, slot) => sum + (slot?.runs || 0), 0);
+  const spellWkts = spell.slots.reduce((sum, slot) => sum + (slot?.wickets || 0), 0);
   return (
-    <span className={`delivery-badge ${wicket ? "wicket" : ""} ${boundary ? "boundary" : ""}`}>
-      {wicket ? "W" : ball.wides ? "wd" : ball.runsOffBat}
-    </span>
-  );
-}
-
-function FeatureDock({ panel, setPanel, commentaryText }) {
-  const features = [
-    ["listen", "Stump mic", "Listen"],
-    ["ask", "Third umpire", "Ask · mic"],
-    ["predict", "Call the over", "Predict"],
-    ["chat", "The stands", "Chat"],
-  ];
-  return (
-    <section className="feature-dock">
-      <div className="dock-tabs">
-        {features.map(([id, title, subtitle]) => (
-          <button key={id} type="button" aria-pressed={panel === id} onClick={() => setPanel(panel === id ? null : id)}>
-            <strong>{title}</strong>
-            <span>{subtitle}</span>
-          </button>
-        ))}
+    <section className="section-block">
+      <div className="section-head">
+        <h2 className="section-title">
+          <Term name="At the crease" />
+        </h2>
+        <span className="section-meta">{partnership ? `Partnership ${partnership.runs} from ${partnership.balls}` : ""}</span>
       </div>
-      {panel === "listen" ? <ListenPanel text={commentaryText} /> : null}
-      {panel === "ask" ? <AskPanel /> : null}
-      {panel === "predict" ? <PredictPanel /> : null}
-      {panel === "chat" ? <ChatPanel /> : null}
+      <div className="crease-grid">
+        <div>
+          <div className="partnership-bats">
+            {(partnership?.batters || []).map((batter) => (
+              <div className="bat-row" key={batter.name}>
+                <span className={`bat-batter${batter.name === striker ? " is-striker" : ""}`}>{shortName(batter.name)}</span>
+                <span className="bat-track">
+                  <CricketBat ratio={batter.runs / max} striker={batter.name === striker} />
+                  <span className="bat-part-num">{batter.runs}</span>
+                </span>
+                <span className="bat-score">
+                  <span className="bat-runs">{batter.runs}</span>
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div>
+          <div className="spell-bowler-line">
+            <span className="spell-bowler-name">{spell.bowler || "Bowler"}</span>
+            <span className="spell-fig">
+              {spellRuns}/{spellWkts}
+            </span>
+          </div>
+          <div className="spell-slots">
+            {spell.slots.map((slot, index) => (
+              <div className={`spell-slot${slot ? "" : " is-empty"}${index === spell.slots.filter(Boolean).length - 1 ? " is-current" : ""}`} key={index}>
+                <div className="spell-slot-ov">{slot ? `Ov ${slot.overNo + 1}` : "—"}</div>
+                <div className="spell-slot-val">
+                  {slot ? (
+                    <>
+                      {slot.runs}
+                      {slot.wickets ? <span className="wkt-red">/{slot.wickets}</span> : null}
+                    </>
+                  ) : (
+                    "–"
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
     </section>
   );
 }
 
-function ListenPanel({ text }) {
-  const [speed, setSpeed] = useState(1);
-  const [auto, setAuto] = useState(false);
-  function speak() {
-    if (!window.speechSynthesis) return;
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text || "");
-    utter.rate = speed;
-    window.speechSynthesis.speak(utter);
-  }
+function Momentum({ overs, currentOverNo, currentRuns }) {
+  const maxRuns = Math.max(12, ...overs.map((over) => over.runs), 1);
   return (
-    <div className="panel">
-      <button type="button" onClick={speak}>
-        Play
-      </button>
-      <button type="button" onClick={() => window.speechSynthesis?.cancel()}>
-        Pause
-      </button>
-      {[0.8, 1, 1.25, 1.5].map((value) => (
-        <button key={value} type="button" aria-pressed={speed === value} onClick={() => setSpeed(value)}>
-          {value}×
+    <section className="momentum-strip" aria-label="Innings momentum">
+      <div className="momentum-head">
+        <span className="momentum-title">Over momentum</span>
+        <span className="momentum-sub">
+          Runs per over · Latest: Ov {currentOverNo} ({currentRuns} runs)
+        </span>
+      </div>
+      <div className="momentum-bars">
+        {overs.map((over) => {
+          const pct = Math.max(16, Math.round((over.runs / maxRuns) * 100));
+          return (
+            <div className="mom-col" key={`${over.innings}-${over.overNo}`}>
+              <span className="mom-val">{over.runs}</span>
+              <div className="mom-bar-wrap">
+                <div className={`mom-bar${over.runs >= 12 ? " is-big" : ""}${over.overNo + 1 === currentOverNo ? " is-current" : ""}`} style={{ height: `${pct}%` }}>
+                  {over.balls.some((ball) => isTeamWicket(ball)) ? <span className="mom-wkt-dot" aria-label="Wicket" /> : null}
+                </div>
+              </div>
+              <span className="mom-lbl">Ov {over.overNo + 1}</span>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function HeadToHead({ history }) {
+  const stat = history?.batterVsBowler;
+  return (
+    <section className="section-block">
+      <div className="section-head">
+        <h2 className="section-title">Head to head</h2>
+        <span className="section-meta">Record before today</span>
+      </div>
+      {history ? (
+        <>
+          <p className="h2h-sentence">
+            {history.striker.name} v {history.bowler.name}
+          </p>
+          <div className="h2h-big-strip">
+            <div className="h2h-stat">
+              <div className="h2h-num">{stat?.balls ?? 0}</div>
+              <div className="h2h-lbl">Balls</div>
+            </div>
+            <div className="h2h-stat">
+              <div className="h2h-num">{stat?.runs ?? 0}</div>
+              <div className="h2h-lbl">Runs</div>
+            </div>
+            <div className="h2h-stat">
+              <div className="h2h-num">{stat?.strikeRate ?? 0}</div>
+              <div className="h2h-lbl">SR</div>
+            </div>
+            <div className="h2h-stat">
+              <div className="h2h-num">{stat?.bowlerWickets ?? 0}</div>
+              <div className="h2h-lbl">Outs</div>
+            </div>
+          </div>
+          <div className="h2h-ctx-row">
+            <span className="h2h-ctx-label">At this ground</span>
+            <span className="h2h-ctx-val">
+              {history.batterAtGround ? `${history.batterAtGround.runs} runs, ${history.batterAtGround.balls} balls` : "No prior balls"}
+            </span>
+          </div>
+        </>
+      ) : (
+        <p>Waiting for the first ball</p>
+      )}
+    </section>
+  );
+}
+
+function RecentOvers({ overs }) {
+  return (
+    <section className="section-block">
+      <div className="section-head">
+        <h2 className="section-title">Recent overs</h2>
+      </div>
+      <div className="recent-overs-list">
+        {overs.slice(-6).map((over) => (
+          <div className="ro-row" key={`${over.innings}-${over.overNo}`}>
+            <div>
+              <div className="ro-ov">Over {over.overNo + 1}</div>
+              <div className="ro-bowler">{shortName(over.balls[0]?.bowler)}</div>
+            </div>
+            <div className="ro-balls">
+              {over.balls.map((ball, index) => {
+                const info = classifyBall(ball);
+                return (
+                  <span className={`ro-pill${info.isBoundary ? " is-boundary" : ""}${info.isWicket ? " is-wicket" : ""}`} key={index}>
+                    {info.chip}
+                  </span>
+                );
+              })}
+            </div>
+            <div className="ro-runs">
+              {over.runs}
+              <span>runs</span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function FeatureDock({ panel, setPanel }) {
+  const tabs = [
+    ["mic", "Stump mic", "Listen · play & speed"],
+    ["umpire", "Third umpire", "Ask by voice or text"],
+    ["predict", "Call the over", "Predict next over"],
+    ["stands", "The stands", "Fan chat"],
+  ];
+  return (
+    <nav className="desktop-feature-dock" aria-label="Match tools">
+      {tabs.map(([id, title, sub]) => (
+        <button key={id} className={`df-btn${panel === id ? " is-active" : ""}`} type="button" onClick={() => setPanel(panel === id ? null : id)}>
+          <span>
+            <div className="df-title">{title}</div>
+            <div className="df-sub">{sub}</div>
+          </span>
+          {id === "umpire" ? (
+            <span className="df-mic-pill" aria-hidden="true">
+              <MicIcon size={17} />
+            </span>
+          ) : null}
         </button>
       ))}
-      <label className="check">
-        <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />
-        Auto-read
-      </label>
+    </nav>
+  );
+}
+
+function MobileDock({ panel, setPanel }) {
+  const tabs = [
+    ["mic", "Stump mic", "Listen"],
+    ["umpire", "Third umpire", "Ask · mic"],
+    ["predict", "Call the over", "Predict"],
+    ["stands", "The stands", "Chat"],
+  ];
+  return (
+    <nav className="thumb-dock" aria-label="Match tools">
+      {tabs.map(([id, name, sub]) => (
+        <button key={id} className={`dock-btn${panel === id ? " is-active" : ""}`} type="button" onClick={() => setPanel(panel === id ? null : id)}>
+          <span className="dock-icon" aria-hidden="true">
+            {id === "umpire" ? <MicIcon size={19} /> : null}
+          </span>
+          <span className="dock-name">{name}</span>
+          <span className="dock-sub">{sub}</span>
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+function FeatureSheet({ panel, setPanel, commentaryText, eventText, overs }) {
+  const titles = {
+    mic: ["Stump mic", "Listen to replay commentary"],
+    umpire: ["Third umpire", "Ask about this match or player history by voice or text"],
+    predict: ["Call the over", "Predict runs in the next over · Locks at over start"],
+    stands: ["The stands", "Match chat during the replay"],
+  };
+  const [title, sub] = titles[panel];
+  return (
+    <div className="sheet-backdrop" role="dialog" aria-modal="true" aria-label={title} onClick={(event) => event.target === event.currentTarget && setPanel(null)}>
+      <div className="sheet-panel">
+        <div className="sheet-head">
+          <div>
+            <h2 className="sheet-title">{title}</h2>
+            <div className="sheet-sub">{sub}</div>
+          </div>
+          <button className="sheet-close" type="button" onClick={() => setPanel(null)}>
+            Close
+          </button>
+        </div>
+        {panel === "mic" ? <ListenBody text={commentaryText} eventText={eventText} overs={overs} /> : null}
+        {panel === "umpire" ? <AskBody /> : null}
+        {panel === "predict" ? <PredictBody /> : null}
+        {panel === "stands" ? <ChatBody /> : null}
+      </div>
     </div>
   );
 }
 
-function AskPanel() {
+function ListenBody({ text, eventText, overs }) {
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const [auto, setAuto] = useState(false);
+  const bars = [35, 62, 84, 48, 95, 70, 40, 88, 66, 52, 78, 92, 58, 44, 72, 82, 36, 60, 48, 30];
+  function play() {
+    if (!window.speechSynthesis) return;
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text || "");
+    utter.rate = speed;
+    utter.onend = () => setPlaying(false);
+    window.speechSynthesis.speak(utter);
+    setPlaying(true);
+  }
+  return (
+    <>
+      <div className="mic-player-box">
+        <div className="mic-now-line">
+          {playing ? "Playing" : "Ready"} · {overs} {eventText}
+        </div>
+        <div className="mic-controls-row">
+          <button className="mic-play-btn" type="button" aria-label={playing ? "Pause audio commentary" : "Play audio commentary"} onClick={() => (playing ? (window.speechSynthesis?.cancel(), setPlaying(false)) : play())}>
+            {playing ? "❚❚" : "▶"}
+          </button>
+          <div className="mic-wave" aria-hidden="true">
+            {bars.map((height, index) => (
+              <span key={index} className={index < 12 ? "is-played" : ""} style={{ height: `${height}%` }} />
+            ))}
+          </div>
+        </div>
+      </div>
+      <div className="speed-row">
+        <span>Playback speed</span>
+        <div className="speed-pills">
+          {[0.8, 1, 1.25, 1.5].map((value) => (
+            <button key={value} className={`speed-btn${speed === value ? " is-active" : ""}`} type="button" onClick={() => setSpeed(value)}>
+              {value}×
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="toggle-row">
+        <span>Auto-read every ball</span>
+        <button className="toggle-pill" type="button" onClick={() => setAuto((value) => !value)}>
+          {auto ? "On" : "Off"}
+        </button>
+      </div>
+    </>
+  );
+}
+
+function AskBody() {
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState("");
   const chips = ["What is the score?", "Who is the top scorer?", "How many runs are needed?"];
@@ -645,90 +895,107 @@ function AskPanel() {
     }
   }
   return (
-    <div className="panel">
-      <button type="button" className="mic" aria-label="Ask by voice">
-        Mic
-      </button>
-      <label>
-        Question
-        <input value={question} onChange={(e) => setQuestion(e.target.value)} />
-      </label>
-      <button type="button" className="primary" onClick={() => ask(question)}>
-        Ask
-      </button>
-      <div className="chips">
+    <>
+      {answer ? (
+        <div className="umpire-answer">
+          <div className="umpire-q">You asked: “{question}”</div>
+          <p className="umpire-a">{answer}</p>
+        </div>
+      ) : null}
+      <div className="umpire-chips">
         {chips.map((chip) => (
-          <button key={chip} type="button" onClick={() => ask(chip)}>
+          <button key={chip} className="umpire-chip" type="button" onClick={() => ask(chip)}>
             {chip}
           </button>
         ))}
       </div>
-      {answer ? <p className="answer">{answer}</p> : null}
-    </div>
+      <div className="umpire-input-row">
+        <button className="umpire-mic-btn" type="button" aria-label="Ask Third umpire by voice">
+          <MicIcon size={22} />
+        </button>
+        <input className="umpire-text-input" value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Ask a question about the match…" aria-label="Ask Third umpire by text" />
+        <button className="umpire-send-btn" type="button" onClick={() => ask(question)}>
+          Ask
+        </button>
+      </div>
+    </>
   );
 }
 
-function PredictPanel() {
+function PredictBody() {
   const [pick, setPick] = useState("");
   return (
-    <div className="panel">
-      <p>Locks at over start</p>
-      <p>10 points exact, 3 points next bucket</p>
-      <div className="chips">
-        {["0–5", "6–10", "11+"].map((bucket) => (
-          <button key={bucket} type="button" aria-pressed={pick === bucket} onClick={() => setPick(bucket)}>
-            {bucket}
+    <>
+      <div className="predict-buckets" role="radiogroup" aria-label="Predicted runs">
+        {[
+          ["0–5", "Tight over"],
+          ["6–10", "Middle"],
+          ["11+", "Big over"],
+        ].map(([range, label]) => (
+          <button key={range} className={`bucket-btn${pick === range ? " is-picked" : ""}`} type="button" onClick={() => setPick(range)}>
+            <span className="bucket-range">{range}</span>
+            <span className="bucket-lbl">{pick === range ? "Picked" : label}</span>
           </button>
         ))}
       </div>
-      <p>
-        Leaderboard <span className="example">Example</span>
-      </p>
-    </div>
+      <div className="predict-rules">
+        Locks at over start · <strong>10 points</strong> exact, <strong>3 points</strong> next bucket.
+      </div>
+      <div>
+        Leaderboard <span className="example-badge">Example</span>
+      </div>
+    </>
   );
 }
 
-function ChatPanel() {
+function ChatBody() {
   const [text, setText] = useState("");
   return (
-    <div className="panel">
-      <p>
-        Fan chat <span className="example">Example</span>
-      </p>
-      <label>
-        Message
-        <input value={text} onChange={(e) => setText(e.target.value)} />
-      </label>
-      <button type="button" className="primary">
-        Send
-      </button>
-    </div>
+    <>
+      <div className="sheet-sub">
+        Fan chat <span className="example-badge">Example</span>
+      </div>
+      <div className="umpire-input-row">
+        <input className="umpire-text-input" value={text} onChange={(e) => setText(e.target.value)} placeholder="Say something to the stands…" aria-label="Chat message" />
+        <button className="umpire-send-btn" type="button">
+          Send
+        </button>
+      </div>
+    </>
   );
 }
 
-function MomentOverlay({ moment, commentary, score, onClose }) {
+function MomentOverlay({ moment, commentary, eventText, score, chase, onClose }) {
   const kind = moment.kind;
   const word = kind.toUpperCase();
   const wicket = kind === "caught" || kind === "stumped" || kind === "lbw";
+  const team = score?.battingTeam === "Royal Challengers Bengaluru" ? "RCB" : "GT";
   return (
-    <div className={`moment ${wicket ? "wicket-moment" : "boundary-moment"}`} role="dialog" aria-label={word}>
-      <div className="moment-art">
-        {kind === "caught" ? <CaughtHands size={220} label="Caught" /> : null}
-        {kind === "stumped" ? <BrokenStumps size={200} label="Stumped" /> : null}
-        {kind === "lbw" ? <RaisedFinger size={220} label="LBW" /> : null}
-        {kind === "four" || kind === "six" ? <WhiteBall size={180} label={word} /> : null}
-      </div>
-      <div className="moment-copy">
-        <p className="moment-word">{word}</p>
-        <p>{commentary}</p>
-        <button type="button" className="primary" onClick={onClose}>
+    <div className={`moment-stage ${wicket ? "is-wicket" : "is-boundary"} moment-${kind}`} role="dialog" aria-label={`${word} moment`}>
+      <div className="moment-topbar">
+        <span className="moment-replay-tag">Krikbuzz Live · Replay · IPL 2026 final</span>
+        <button className="moment-close-btn" type="button" onClick={onClose}>
           Back to pitch
         </button>
       </div>
-      {!wicket ? <div className="rope-edge" /> : null}
-      <p className="moment-score">
-        {score?.runs}/{score?.wickets}
-      </p>
+      <div className="moment-art">
+        <MomentArt kind={kind} />
+      </div>
+      {!wicket ? <div className="moment-rope-bar" aria-hidden="true" /> : null}
+      <div className="moment-copy">
+        <h1 className={`moment-word moment-word-${word.length}`}>{word}</h1>
+        <p className="moment-event-line">
+          <span className="moment-over">{score?.overs}</span>
+          {eventText}
+        </p>
+        <p className="moment-commentary">{commentary}</p>
+      </div>
+      <div className="moment-bottom">
+        <div className="moment-score-pill">
+          {team} {score?.runs}/{score?.wickets} <span>({score?.overs})</span>
+        </div>
+        <div className="moment-need-txt">{chase ? `Need ${chase.runsNeeded} off ${chase.ballsLeft}` : `Run rate ${Number(score?.runRate || 0).toFixed(2)}`}</div>
+      </div>
     </div>
   );
 }
@@ -736,13 +1003,5 @@ function MomentOverlay({ moment, commentary, score, onClose }) {
 export default function App() {
   const [user, setUser] = useState(() => (getToken() ? getStoredUser() : null));
   if (!user) return <AuthScreen onAuthed={setUser} />;
-  return (
-    <MatchCentre
-      user={user}
-      onLogout={() => {
-        clearSession();
-        setUser(null);
-      }}
-    />
-  );
+  return <MatchCentre onLogout={() => { clearSession(); setUser(null); }} />;
 }
