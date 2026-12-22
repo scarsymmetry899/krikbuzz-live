@@ -131,7 +131,9 @@ Do not treat a sleeping free PaaS as "always up". See `ARCHITECTURE.md` for the 
 | M6 AI commentary and Ask | Not built |
 | M7 UI states and basics | Built for this stage |
 | History foundation | Built |
+| Design stage: pitch interface | Built |
 | Sound, voice, pitch map, Ask | Not built |
+| Commentary | Not built. The match screen leaves a plain home for it. |
 
 ## AI usage log
 
@@ -149,6 +151,7 @@ What was checked:
 - Contract tests cover health, signup, login, roles, balls `since`, and admin simulate.
 - Reconnect tests check order, gaps and duplicates, including a ball that arrives during replay.
 - The 50-client script reports measured latency. Those numbers belong in the stage report, not as invented claims.
+- Design stage: an AI coding agent rebuilt the interface from the approved pitch direction. Checked in the browser at 320, 390, 768 and 1440 px, including login, a four, a six, a caught wicket, a stumped wicket, an lbw, a wide, an over with extra deliveries, the chase, and reconnecting. The replay has no bowled wicket, no-ball or bye, so those shapes were checked as drawings, not as live balls.
 
 No secrets are stored in the repo. `.env` is gitignored.
 
