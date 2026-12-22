@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+data/raw/
+data/live.sqlite
+data/live.sqlite-*
+*.parquet
+.DS_Store
+coverage/
+playwright-report/
+test-results/
+.playwright-mcp/
+/tmp/

@@ -1,2 +1,159 @@
-# krikbuzz-live
-Krikbuzz Live: a live cricket match centre that explains every ball
+# Krikbuzz Live
+
+A real-time cricket match centre. This repository is stage 1 of a solo contest entry: login, sequenced balls, WebSocket catch-up, a labelled replay of the IPL 2026 final, and a first history panel.
+
+**Data: Cricsheet (cricsheet.org), ODC-BY 1.0**
+
+Cricsheet withholds some matches, including those involving the Afghanistan men's team and the Afghanistan Premier League. That gap is inherited here, so this is not a complete record of every men's T20I.
+
+The bundled tables were built from Tigzig's ODC-BY copy of Cricsheet. Tigzig is not affiliated with Cricsheet. The live app never calls Cricsheet or Tigzig.
+
+## What this stage does
+
+- Fan signup and login. Passwords are hashed with scrypt. Login returns a Bearer token.
+- Roles `fan` and `admin` are enforced on the server. Signup always creates a fan. Admin exists only as a seeded account.
+- Every delivery is stored with an increasing `seq`.
+- Scoreboard: runs, wickets, overs from legal balls only, and run rate.
+- Full batting and bowling cards, including wides, no-balls, byes, leg-byes and run-outs.
+- WebSocket fan-out at `/ws?matchId=<id>&since=<seq>`.
+- Reconnect replay: missed balls in order, then live balls, with a queue for a ball that arrives during replay.
+- Demo match id `demo`: replay of IPL 2026 final, match 1535465, 31 May 2026, Ahmedabad. GT 155/8, RCB 161/5. 233 deliveries. Labelled as a replay. One ball every 3 seconds, looping forever. Sequence numbers keep increasing across loops and restarts.
+- History panel: batter v bowler, batter at this ground, batter by phase, and similar IPL chases. Samples under 12 balls are marked small.
+- Mobile-first UI with loading, empty, error, reconnecting and catching-up states.
+
+## What is not built yet
+
+These are planned and have no fake buttons:
+
+- Predictions and leaderboard (M4)
+- Fan chat and moderation (M5)
+- AI commentary and Ask the match (M6)
+- Follow by sound, voice Ask, catch-up recap audio
+- Pitch map tagging
+- Cricket terms explained in context
+
+The contract paths for predictions, leaderboard, chat and ask exist and return HTTP 501 with a clear "not built" error.
+
+## Setup
+
+Needs Node.js 22 or 24. This stage was tested on Node 22.24.0 and Node 24.24.0. Rebuilding history also needs Python 3 with `duckdb`. The app itself does not. `server/.npmrc` sets `ignore-scripts=true` so `npm ci` can use the better-sqlite3 prebuild without Python or a compiler.
+
+```bash
+cp .env.example .env
+# Edit .env: set TOKEN_SECRET and the seed passwords.
+npm ci --prefix server
+npm ci --prefix client
+npm run build --prefix client
+npm start
+```
+
+Open http://localhost:3000
+
+The repo already contains the small derived files the app needs:
+
+- `data/history.sqlite`
+- `data/demo_match.json`
+- `data/venue_map.json`
+
+You do not need the raw parquet files to run the app.
+
+### Rebuild history (optional)
+
+1. Put the Cricsheet/Tigzig parquet files in `data/raw/`:
+   - `ball_by_ball.parquet`
+   - `match_info.parquet`
+   - `match_players.parquet`
+2. `pip install duckdb`
+3. `npm run build:history`
+
+History uses only matches with `start_date` before 31 May 2026. Joins use per-match Cricsheet player identifiers, not names. Competitions: Indian Premier League and men's T20 internationals. Similar-chase snapshots are IPL only.
+
+## Test logins
+
+After you set the seed values in `.env`, the server creates or updates these accounts on startup:
+
+| Role | Email | Password |
+|---|---|---|
+| fan | value of `SEED_FAN_EMAIL` | value of `SEED_FAN_PASSWORD` |
+| admin | value of `SEED_ADMIN_EMAIL` | value of `SEED_ADMIN_PASSWORD` |
+
+Example values for local use are in `.env.example`. Change them before any public host.
+
+`POST /api/matches/demo/simulate` is admin only. Send `Authorization: Bearer <admin token>`.
+
+## Tests
+
+```bash
+npm test
+```
+
+With the server running:
+
+```bash
+npm run test:reconnect
+npm run test:load
+```
+
+`test:load` opens 50 WebSocket clients and reports measured latency from each ball's `emittedAt` timestamp.
+
+## Contract notes
+
+Required paths and message fields are kept as specified:
+
+- `GET /api/health` → `{ "status": "ok" }`
+- `POST /api/auth/signup` and `POST /api/auth/login` → `{ "token", "user" }`
+- `GET /api/matches`
+- `GET /api/matches/:id/balls?since=<seq>` → `{ "balls": [...] }`
+- WebSocket `/ws?matchId=<id>&since=<seq>`; each ball is `{ "type": "ball", "seq": <int>, ... }`
+- `POST /api/matches/:id/simulate` admin only
+
+Where the brief is silent, this stage also returns extra fields (`score`, `delivery`, `history`, `emittedAt`) and extra WebSocket types `hello` and `caught_up`. Clients that only look at `type: "ball"` still work.
+
+Read endpoints for the demo match are public so a contract check can fetch balls without guessing an auth scheme. The UI still asks fans to log in. Simulate requires an admin Bearer token.
+
+## Storage growth
+
+The demo loops forever. The live database keeps the latest `BALL_RETENTION` balls (default 5000) and deletes older ones. Sequence numbers still increase. A client whose `since` is inside that window gets every missed ball. A client away longer than the window cannot recover the pruned balls; the UI then continues from the balls that remain. 5000 balls is about 4 hours of this replay.
+
+## Hosting
+
+Do not treat a sleeping free PaaS as "always up". See `ARCHITECTURE.md` for the comparison. Recommended host: Oracle Cloud Always Free VM, with SQLite on the boot volume. You must create that account yourself. Most new Oracle accounts need a credit card for identity checks.
+
+## Feature status
+
+| Item | Status |
+|---|---|
+| M1 Auth and roles | Built |
+| M2 Live feed and scorecard | Built |
+| M3 Realtime and reconnect | Built |
+| M4 Predictions | Not built |
+| M5 Chat | Not built |
+| M6 AI commentary and Ask | Not built |
+| M7 UI states and basics | Built for this stage |
+| History foundation | Built |
+| Sound, voice, pitch map, Ask | Not built |
+
+## AI usage log
+
+AI coding agents wrote the code in this repository, including the server, client, tests, history build script and these docs. The human owner still has to be able to explain every line in the walkthrough.
+
+What was checked:
+
+- The IPL 2026 final replay was scored from the 233 stored deliveries and ends GT 155/8, RCB 161/5.
+- History figures were recomputed from the parquet files with ID joins and a date cut before 31 May 2026.
+- Kohli v Rashid Khan: 82 balls, 109 runs, 2 dismissals. Matches the research note.
+- Kohli at Ahmedabad: 394 balls, 548 runs. Matches the research note.
+- Kohli v Rabada: 91 balls, 131 runs. Dismissals are 6 if run-outs count, and 5 if only bowler-credited wickets count. The research note said 5. The 2015-10-05 T20I ball is a run-out off Rabada. This app stores both numbers.
+- Review caught the history panel counting that run-out as a Rabada wicket, so the batter v bowler row showed "out 6". The panel now shows bowler-credited wickets on that row, and labels any other dismissal separately. Ground and phase rows still show every time the batter was out.
+- Unit tests cover wides, no-balls, byes, run-outs, over changes and maidens.
+- Contract tests cover health, signup, login, roles, balls `since`, and admin simulate.
+- Reconnect tests check order, gaps and duplicates, including a ball that arrives during replay.
+- The 50-client script reports measured latency. Those numbers belong in the stage report, not as invented claims.
+
+No secrets are stored in the repo. `.env` is gitignored.
+
+## Licence and credit
+
+Match data: Cricsheet, Open Data Commons Attribution License 1.0.
+
+Application code in this repo is original work for this contest entry.
