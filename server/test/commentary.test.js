@@ -16,8 +16,9 @@ const { validateLine, normalizeNumberWords } = require("../src/validator");
 const { templatize } = require("../src/placeholders");
 
 function echoTemplate(prompt) {
-  const lines = String(prompt).trim().split("\n");
-  return lines[lines.length - 1];
+  const lines = String(prompt).split("\n");
+  const index = lines.findIndex((line) => line === "Explanation template:");
+  return index >= 0 ? lines[index + 1] : lines[lines.length - 1];
 }
 
 describe("commentary", () => {
@@ -43,11 +44,11 @@ describe("commentary", () => {
       await commentary.schedule(ball, null);
       const stored = commentary.get("demo", ball.seq);
       assert.ok(stored?.text);
-      assert.match(stored.text, new RegExp(`^${ball.delivery.bowler} to ${ball.delivery.striker}`));
+      assert.match(stored.text, / to | takes | hits | is out |No run /);
       assert.equal(validateLine(stored.text, stored.facts, knownNames).ok, true);
       assert.doesNotMatch(stored.text, /\b1 balls\b|\b0 times\b|\bbowls to\b/);
-      if (previousShape) assert.notEqual(stored.facts.shape, previousShape);
-      previousShape = stored.facts.shape;
+      if (previousShape) assert.notEqual(stored.facts.leadKind, previousShape);
+      previousShape = stored.facts.leadKind;
     }
   });
 
@@ -55,7 +56,7 @@ describe("commentary", () => {
     const fifty = commentary.lineForIndex(192).written.text;
     const win = commentary.lineForIndex(232).written.text;
     const rabada = commentary.lineForIndex(142).facts;
-    assert.match(fifty, /V Kohli reaches 50/);
+    assert.match(fifty, /Kohli reaches 50/);
     assert.match(win, /win by 5 wickets/);
     assert.match(win, /12 balls left/);
     assert.equal(rabada.h2h.balls, 91);
@@ -71,6 +72,7 @@ describe("commentary", () => {
   });
 
   it("makes no AI calls on a second loop after every delivery is AI-worded", async () => {
+    for (let i = 0; i < 233; i += 1) await commentary.wordIndex(i);
     const before = provider.calls;
     for (let i = 0; i < 233; i += 1) {
       const ball = matchStore.emitNextBall("demo");
@@ -78,6 +80,32 @@ describe("commentary", () => {
       assert.equal(commentary.get("demo", ball.seq).source, "cache");
     }
     assert.equal(provider.calls, before);
+  });
+});
+
+describe("commentary quality", () => {
+  it("meets the replay quality measures", () => {
+    const liveDb = openLiveDb();
+    const history = createHistory(openHistoryDb());
+    const matchStore = createMatchStore(liveDb, loadDemoMatch(), history);
+    const commentary = createCommentary({ liveDb, history, matchStore, provider: { name: "none" } });
+    let historyLinks = 0;
+    let rateLines = 0;
+    let previousLead = null;
+    for (let i = 0; i < 233; i += 1) {
+      const { written } = commentary.lineForIndex(i);
+      if (written.historyKey) historyLinks += 1;
+      if (/required rate/.test(written.text)) rateLines += 1;
+      assert.ok(written.text.length <= 220, written.text);
+      assert.doesNotMatch(written.text, /1 run leg byes|after 0\.\d overs|moves from|IPL and men's T20|so .+, so /);
+      const lead = written.leadKind;
+      if (previousLead) assert.notEqual(lead, previousLead);
+      previousLead = lead;
+    }
+    const historyShare = historyLinks / 233;
+    const rateShare = rateLines / 233;
+    assert.ok(historyShare >= 0.25 && historyShare <= 0.4, `history share ${historyShare}`);
+    assert.ok(rateShare <= 0.25, `rate share ${rateShare}`);
   });
 });
 

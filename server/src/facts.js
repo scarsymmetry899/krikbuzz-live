@@ -8,7 +8,7 @@ const {
 } = require("./scoring");
 const { runsWord, ballsWord, wicketsWord, oversWord, timesWord } = require("./words");
 
-const FACTS_VERSION = "2";
+const FACTS_VERSION = "3";
 const SMALL_SAMPLE = 12;
 const HISTORY_SCOPE = "IPL and men's T20 internationals before this match";
 
@@ -166,6 +166,13 @@ function buildFacts({ deliveries, deliveryIndex, history, targetRuns }) {
   const dismissed = dismissedName ? batterCard(after, dismissedName) : null;
   const spell = bowlerCard(after, delivery.bowler);
   const inningsBalls = deliveries.filter((ball) => ball.innings === delivery.innings);
+  const contest = deliveries.filter(
+    (ball) => ball.innings === delivery.innings && ball.striker === delivery.striker && ball.bowler === delivery.bowler
+  );
+  const contestRuns = contest.reduce((sum, ball) => sum + Number(ball.runsOffBat || 0), 0);
+  const overBalls = deliveries.filter((ball) => ball.innings === delivery.innings && ball.overNo === delivery.overNo);
+  const overRuns = overBalls.reduce((sum, ball) => sum + teamRuns(ball), 0);
+  const dotsInOver = overBalls.filter((ball) => isLegalDelivery(ball) && teamRuns(ball) === 0 && !isTeamWicket(ball)).length;
   const firstBallOfMatch = deliveryIndex === 0;
   const firstBallOfInnings = inningsBalls.length === 1;
   const inningsClosed = delivery.innings === 1 && score.legalBalls >= 120;
@@ -222,6 +229,8 @@ function buildFacts({ deliveries, deliveryIndex, history, targetRuns }) {
     dismissedRuns: dismissed ? dismissed.runs : null,
     dismissedBalls: dismissed ? dismissed.balls : null,
     partnershipBefore: partnershipBefore(deliveries),
+    partnershipNow: partnership(deliveries),
+    standFifty: partnershipBefore(deliveries).runs < 50 && partnership(deliveries).runs >= 50,
     score,
     scoreBefore: before ? before.score : null,
     chaseBefore,
@@ -242,6 +251,17 @@ function buildFacts({ deliveries, deliveryIndex, history, targetRuns }) {
     phaseName: phaseName(delivery.overNo),
     similarChases: history?.similarChases || null,
     historyScope: HISTORY_SCOPE,
+    contestBalls: contest.length,
+    contestRuns,
+    firstContestBall: contest.length === 1,
+    overRuns,
+    dotsInOver,
+    startChaseRate: Math.round((targetRuns / 20) * 10) / 10,
+    powerplayEnd: delivery.innings === 1 && score.legalBalls === 36,
+    chaseHalfway: delivery.innings === 2 && score.legalBalls === 60,
+    lastOver: delivery.innings === 2 && score.legalBalls >= 114 && score.legalBalls < 120 && !matchWon,
+    targetNear: Boolean(chaseAfter && chaseAfter.needed > 0 && chaseAfter.needed <= 12),
+    players: null,
     facts,
     bindings,
     allowedNames: [

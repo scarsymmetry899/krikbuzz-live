@@ -1,6 +1,7 @@
 const { computeMatchState } = require("./scoring");
 const { partnershipBefore } = require("./facts");
 const { runsWord, ballsWord, wicketsWord } = require("./words");
+const { displayName } = require("./names");
 
 const REFUSAL = "The data does not record that.";
 const HELP =
@@ -113,8 +114,23 @@ function answerQuestionSync({ question, snap, deliveries, players, teams, ground
   if (/\b(ignore|system prompt|jailbreak|password|api key)\b/i.test(text)) {
     return { answer: REFUSAL, kind: "injection" };
   }
-  if (/\b(weather|crowd|pitch map|fielder)\b/i.test(text) || /\b(line|length|shot)\b/i.test(text)) {
+  if (/\bpitch/i.test(text)) {
+    return { answer: "Pitching is not recorded for that ball.", kind: "unrecorded" };
+  }
+  if (/\b(weather|crowd|fielder)\b/i.test(text) || /\b(line|length|shot)\b/i.test(text)) {
     return { answer: REFUSAL, kind: "unrecorded" };
+  }
+  if (/\b(who will win|predict|prediction)\b/i.test(text)) {
+    return { answer: predictionAnswer(snap, historyApi), kind: "no-prediction" };
+  }
+  if (/\b(get out|got out|was .+ out|is .+ out)\b/i.test(text) && findPlayers(text, players).length === 1) {
+    const player = findPlayers(text, players)[0];
+    const state = computeMatchState(deliveries || []);
+    const bat = battingRows(state).find((row) => row.name === player.name);
+    const name = displayName(player.name, players);
+    if (!bat) return { answer: `${name} has not batted yet.`, kind: "out" };
+    if (!bat.out) return { answer: `${name} is not out, on ${bat.runs}.`, kind: "out" };
+    return { answer: `${name} is out for ${bat.runs}.`, kind: "out" };
   }
 
   const gloss = glossaryAnswer(text);
@@ -210,7 +226,8 @@ function answerQuestionSync({ question, snap, deliveries, players, teams, ground
     }
     if (/\beconomy\b/i.test(text)) {
       if (!bowl) return { answer: `${player.name} has not bowled yet.`, kind: "economy" };
-      return { answer: `${player.name} has an economy of ${bowl.economy}.`, kind: "economy" };
+      const overs = `${Math.floor(bowl.legalBalls / 6)}.${bowl.legalBalls % 6}`;
+      return { answer: `${displayName(player.name, players)} has an economy of ${bowl.economy}, from ${bowl.runs} runs in ${overs} overs.`, kind: "economy" };
     }
     if (/\bwickets?\b/i.test(text)) {
       if (!bowl) return { answer: `${player.name} has not bowled yet.`, kind: "wickets" };
@@ -242,11 +259,11 @@ function answerQuestionSync({ question, snap, deliveries, players, teams, ground
     return { answer: `This over has ${runsWord(runs)} from ${balls.length} balls.`, kind: "over" };
   }
 
-  if (/\b(required rate|need|chase|target|balls left)\b/i.test(text)) {
+  if (/\b(required rate|need|needed|chase|target|balls left)\b/i.test(text)) {
     if (snap.currentInnings !== 2) return { answer: "This is the first innings, so there is no chase yet.", kind: "chase" };
     const needed = Math.max(0, targetRuns - snap.score.runs);
     const left = Math.max(0, 120 - snap.score.legalBalls);
-    if (needed === 0) return { answer: resultText(snap, targetRuns), kind: "chase" };
+    if (needed === 0) return { answer: "The target was reached.", kind: "chase" };
     const rate = left ? Math.round((needed / left) * 600) / 100 : 0;
     return { answer: `The chase needs ${runsWord(needed)} from ${ballsWord(left)}. The required rate is ${rate}. Target ${targetRuns}.`, kind: "chase" };
   }
@@ -262,16 +279,37 @@ function answerQuestionSync({ question, snap, deliveries, players, teams, ground
     };
   }
 
-  return { answer: HELP, kind: "help" };
+  return { answer: "I can answer that from the scorecard or the history.", kind: "help", suggestions: suggestionsFor(snap) };
+}
+
+function suggestionsFor(snap) {
+  if (!snap.lastBall) return ["What is the score?", "What does lbw mean?", "Who is the top scorer?"];
+  if (snap.currentInnings === 2 && snap.score.runs < snap.targetRuns) {
+    return ["How many runs are needed?", "What is the score?", "Who is the top scorer?"];
+  }
+  return ["What is the score?", "Who is the top scorer?", "Who won the match?"];
+}
+
+function predictionAnswer(snap, historyApi) {
+  if (!snap.lastBall || snap.currentInnings !== 2) {
+    return "I do not predict the winner.";
+  }
+  const afterOver = Math.floor(snap.score.legalBalls / 6);
+  const needed = Math.max(0, snap.targetRuns - snap.score.runs);
+  if (needed === 0) return "I do not predict. The target was reached.";
+  if (!historyApi?.similarChases || afterOver < 1) return "I do not predict the winner.";
+  const row = historyApi.similarChases(afterOver, needed, snap.score.wickets);
+  if (!row.situations) return "I do not predict the winner.";
+  return `I do not predict the winner. In ${row.situations} similar IPL chases, the chasing side won ${row.won} and lost ${row.lost}.`;
 }
 
 async function answerQuestion(args) {
   const computed = answerQuestionSync(args);
   const provider = args.provider;
   if (!provider || provider.name === "none") {
-    return { answer: computed.answer, source: "code", kind: computed.kind };
+    return { answer: computed.answer, source: "code", kind: computed.kind, suggestions: computed.suggestions || suggestionsFor(args.snap) };
   }
-  return { answer: computed.answer, source: "code", kind: computed.kind };
+  return { answer: computed.answer, source: "code", kind: computed.kind, suggestions: computed.suggestions || suggestionsFor(args.snap) };
 }
 
 module.exports = { answerQuestion, answerQuestionSync, REFUSAL, HELP, GLOSSARY, findPlayers };

@@ -1,141 +1,234 @@
-const { runsWord, ballsWord, wicketsWord, oversWord, timesWord } = require("./words");
+const { runsWord, ballsWord, wicketsWord, timesWord } = require("./words");
+const { displayName, shortTeam } = require("./names");
 
-function pick(index, variants) {
-  return variants[index % variants.length];
+function rate1(value) {
+  if (value == null) return null;
+  return (Math.round(value * 10) / 10).toFixed(1);
 }
 
-function historyUsable(sample) {
-  return sample && sample.balls >= 12;
+function oversSpoken(score) {
+  const [overs, balls] = String(score.overs).split(".").map(Number);
+  if (!overs && !balls) return "the start";
+  if (!balls) return overs === 1 ? "1 over" : `${overs} overs`;
+  if (!overs) return balls === 1 ? "1 ball" : `${balls} balls`;
+  return `${overs}.${balls} overs`;
 }
 
-function recentHistory(previousLines, batter, key) {
-  const window = previousLines.slice(-12);
-  return window.some((line) => line.batter === batter && line.historyKey === key);
+function used(previous, key) {
+  return previous.some((line) => line.historyKey === key);
 }
 
-function chaseReason(facts) {
-  if (!facts.chaseAfter) return "";
-  if (facts.matchWon) {
-    return `That takes ${facts.score.battingTeam} to ${facts.score.runs}, so they win by ${wicketsWord(facts.wicketsLeft)} with ${ballsWord(facts.ballsLeft)} left.`;
-  }
-  const before = facts.chaseBefore;
-  const after = facts.chaseAfter;
-  if (before && before.requiredRate != null && after.requiredRate != null && before.requiredRate !== after.requiredRate) {
-    return `they need ${runsWord(after.needed)} from ${ballsWord(after.ballsLeft)}, so the required rate moves from ${before.requiredRate} to ${after.requiredRate}.`;
-  }
-  return `they need ${runsWord(after.needed)} from ${ballsWord(after.ballsLeft)}.`;
-}
-
-function scoreReason(facts) {
-  return `${facts.score.battingTeam} are ${facts.score.runs} for ${facts.score.wickets} after ${facts.score.overs} overs.`;
-}
-
-function h2hSentence(facts) {
+function h2hLink(facts, players) {
+  const batter = displayName(facts.batter, players);
+  const bowler = displayName(facts.bowler, players);
   const h2h = facts.h2h;
-  if (!historyUsable(h2h)) {
-    if (h2h && h2h.balls > 0 && h2h.balls < 12) {
-      return `${facts.batter} and ${facts.bowler} have hardly met in ${facts.historyScope}.`;
-    }
-    return "";
+  if (!h2h || !h2h.balls) {
+    return `${batter} and ${bowler} have no meeting before today.`;
   }
+  if (h2h.balls < 12) {
+    return `${batter} and ${bowler} have hardly met before today, only ${ballsWord(h2h.balls)}.`;
+  }
+  const perBall = (h2h.runs / h2h.balls).toFixed(1);
   const dismissed =
     (h2h.bowlerWickets || 0) === 0
-      ? `${facts.bowler} has not dismissed him`
-      : `${facts.bowler} has dismissed him ${timesWord(h2h.bowlerWickets)}`;
-  return `In ${facts.historyScope}, ${facts.batter} has scored ${h2h.runs} from ${ballsWord(h2h.balls)} against ${facts.bowler}, and ${dismissed}.`;
+      ? `${bowler} has not dismissed him`
+      : `${bowler} has dismissed him ${timesWord(h2h.bowlerWickets)}`;
+  return `Before today ${batter} had ${h2h.runs} from ${h2h.balls} balls against ${bowler}, about ${perBall} a ball, and ${dismissed}.`;
 }
 
-function writeLine(facts, previousLines = []) {
+function phaseLink(facts, players) {
+  const batter = displayName(facts.batter, players);
+  const phase = facts.phaseSample;
+  if (!phase || phase.balls < 12) return "";
+  const usual = (phase.runs / phase.balls).toFixed(1);
+  const today = facts.batterBalls ? (facts.batterRuns / facts.batterBalls).toFixed(1) : "0.0";
+  return `${batter} is scoring at ${today} a ball today, against about ${usual} a ball in the ${facts.phaseName} before today.`;
+}
+
+function groundLink(facts, players) {
+  const batter = displayName(facts.batter, players);
+  const ground = facts.ground;
+  if (!ground || ground.balls < 12) return "";
+  return `Before today ${batter} had ${ground.runs} from ${ground.balls} balls at this ground.`;
+}
+
+function similarLink(facts) {
+  const row = facts.similarChases;
+  if (!row || !row.situations) return "";
+  return `In ${row.situations} similar IPL chases, the chasing side won ${row.won} and lost ${row.lost}. That is a record, not a prediction.`;
+}
+
+function rateMeaning(facts) {
+  const after = facts.chaseAfter;
+  if (!after || after.requiredRate == null) return "";
+  const now = Number(rate1(after.requiredRate));
+  const start = facts.startChaseRate;
+  if (now === Number(rate1(start))) return `The required rate is still ${rate1(start)} an over.`;
+  if (now < 6) return `That is less than a run a ball, and under the ${rate1(start)} an over they began with.`;
+  if (now < start) return `The required rate is ${rate1(now)}, under the ${rate1(start)} an over they began with.`;
+  return `The required rate is ${rate1(now)}, above the ${rate1(start)} an over they began with.`;
+}
+
+function lead(facts, players, previous) {
+  const bowler = displayName(facts.bowler, players);
+  const batter = displayName(facts.batter, players);
+  const kind = facts.eventKind;
+  const options = [];
+  if (kind === "wicket") {
+    const who = displayName(facts.dismissedName || facts.batter, players);
+    options.push(`${who} is out for ${facts.dismissedRuns} from ${ballsWord(facts.dismissedBalls)}, ${facts.delivery.wicketType} off ${bowler}.`);
+  } else if (kind === "four") {
+    options.push(`${bowler} to ${batter}, four.`);
+    options.push(`${batter} takes four off ${bowler}.`);
+  } else if (kind === "six") {
+    options.push(`${bowler} to ${batter}, six.`);
+    options.push(`${batter} hits six off ${bowler}.`);
+  } else if (kind === "dot") {
+    options.push(`${bowler} to ${batter}, no run.`);
+    options.push(`No run for ${batter} off ${bowler}.`);
+  } else if (kind === "wide") {
+    options.push(`${bowler} to ${batter}, wide.`);
+    options.push(`Wide from ${bowler} to ${batter}.`);
+  } else if (kind === "noball") {
+    options.push(`${bowler} to ${batter}, no-ball.`);
+  } else if (kind === "legbye") {
+    options.push(`${bowler} to ${batter}, ${facts.delivery.legbyes === 1 ? "a leg bye" : `${facts.delivery.legbyes} leg byes`}.`);
+  } else if (kind === "bye") {
+    options.push(`${bowler} to ${batter}, ${facts.delivery.byes === 1 ? "a bye" : `${facts.delivery.byes} byes`}.`);
+  } else {
+    options.push(`${bowler} to ${batter}, ${runsWord(facts.delivery.runsOffBat)}.`);
+    options.push(`${batter} takes ${runsWord(facts.delivery.runsOffBat)} off ${bowler}.`);
+  }
+  const previousLead = previous.length ? previous[previous.length - 1].leadKind : null;
+  const choice = options.find((text, index) => `${kind}:${index}` !== previousLead) || options[0];
+  const leadKind = `${kind}:${options.indexOf(choice)}`;
+  return { text: choice, leadKind };
+}
+
+function routineReason(facts, players) {
+  const batter = displayName(facts.batter, players);
+  const variants = [];
+  variants.push(facts.overRuns ? `That over has ${runsWord(facts.overRuns)} so far.` : "No runs in this over yet.");
+  if (facts.batterBalls) variants.push(`${batter} is ${facts.batterRuns} from ${ballsWord(facts.batterBalls)}.`);
+  if (facts.dotsInOver) variants.push(`${facts.dotsInOver === 1 ? "One dot" : `${facts.dotsInOver} dots`} in this over.`);
+  if (facts.partnershipNow && facts.partnershipNow.runs > 1) {
+    variants.push(`The stand is ${facts.partnershipNow.runs} from ${ballsWord(facts.partnershipNow.balls)}.`);
+  }
+  if (facts.chaseAfter && facts.chaseAfter.needed > 0) {
+    variants.push(`${shortTeam(facts.score.battingTeam)} need ${facts.chaseAfter.needed} from ${ballsWord(facts.chaseAfter.ballsLeft)}.`);
+  }
+  return variants[facts.deliveryIndex % variants.length];
+}
+
+function writeLine(facts, previousLines = [], players = []) {
   const index = facts.deliveryIndex;
-  const open = `${facts.bowler} to ${facts.batter}`;
+  const batter = displayName(facts.batter, players);
+  const bowler = displayName(facts.bowler, players);
+  const opening = lead(facts, players, previousLines);
   let historyKey = null;
+  let history = "";
   let shape = "plain";
-  let reason = "";
+  let extra = "";
+  let maxSentences = 2;
+
+  const pairKey = `${facts.delivery.innings}:${facts.batter}:${facts.bowler}:h2h`;
+  const wantH2h =
+    (facts.firstContestBall || ((facts.eventKind === "four" || facts.eventKind === "six" || facts.eventKind === "dot") && facts.contestBalls <= 2)) &&
+    !used(previousLines, pairKey);
 
   if (facts.matchWon) {
     shape = "win";
-    reason = chaseReason(facts);
+    maxSentences = 3;
+    extra = `${batter} finishes on ${facts.batterRuns} not out and wins it with a six. ${shortTeam(facts.score.battingTeam)} win by ${wicketsWord(facts.wicketsLeft)} with ${ballsWord(facts.ballsLeft)} left.`;
   } else if (facts.firstInningsDone) {
-    shape = "innings-end";
-    reason = `That closes the innings, so ${facts.score.bowlingTeam} need ${facts.targetSet} to win.`;
+    shape = "target";
+    maxSentences = 3;
+    extra = `That sets a target of ${facts.targetSet}. ${shortTeam(facts.score.battingTeam)} finish on ${facts.score.runs} for ${facts.score.wickets}.`;
   } else if (facts.fifty || facts.hundred) {
     shape = facts.hundred ? "hundred" : "fifty";
-    const mark = facts.hundred ? 100 : 50;
-    reason = `${facts.batter} reaches ${mark} from ${ballsWord(facts.batterBalls)}, so ${scoreReason(facts)}`;
+    maxSentences = 3;
+    extra = `${batter} reaches ${facts.hundred ? 100 : 50} from ${ballsWord(facts.batterBalls)}.`;
   } else if (facts.eventKind === "wicket") {
     shape = "wicket";
+    maxSentences = 3;
     const stand = facts.partnershipBefore;
-    const standText =
-      stand.runs === 0 && stand.balls === 0
-        ? "The new batter is out without a run added to a stand."
-        : `That ends a stand of ${runsWord(stand.runs)} from ${ballsWord(stand.balls)}.`;
-    const scoreBit = facts.dismissedName
-      ? `${facts.dismissedName} made ${facts.dismissedRuns} from ${ballsWord(facts.dismissedBalls)}.`
-      : "";
-    reason = `${scoreBit} ${standText} ${scoreReason(facts)}`.replace(/\s+/g, " ").trim();
-    if (!recentHistory(previousLines, facts.batter, "h2h") && historyUsable(facts.h2h)) {
-      reason += ` ${h2hSentence(facts)}`;
-      historyKey = "h2h";
-    }
+    extra =
+      stand.runs || stand.balls
+        ? `That ends the stand at ${stand.runs}, and ${shortTeam(facts.score.battingTeam)} are ${facts.score.runs} for ${facts.score.wickets}.`
+        : `${shortTeam(facts.score.battingTeam)} are ${facts.score.runs} for ${facts.score.wickets}.`;
   } else if (facts.firstBallOfMatch) {
     shape = "first";
-    reason = `This is the first ball of the match, so ${scoreReason(facts)}`;
-  } else if (facts.chaseAfter && (facts.eventKind === "four" || facts.eventKind === "six" || facts.dotsInARow >= 3)) {
-    shape = facts.dotsInARow >= 3 && facts.eventKind === "dot" ? "dots" : "chase-boundary";
-    if (shape === "dots") {
-      reason = `That is ${facts.dotsInARow} dots in a row. ${chaseReason(facts)}`;
-    } else {
-      reason = chaseReason(facts);
-    }
+    extra = "The first ball of the match.";
+  } else if (facts.powerplayEnd) {
+    shape = "powerplay";
+    extra = `The powerplay ends with ${shortTeam(facts.score.battingTeam)} on ${facts.score.runs} for ${facts.score.wickets}.`;
+  } else if (facts.chaseHalfway) {
+    shape = "halfway";
+    extra = `Halfway in the chase, ${shortTeam(facts.score.battingTeam)} need ${facts.chaseAfter.needed} from ${ballsWord(facts.chaseAfter.ballsLeft)}.`;
+    history = similarLink(facts);
+    if (history) historyKey = "similar:halfway";
+  } else if (facts.standFifty) {
+    shape = "stand";
+    extra = `The stand reaches ${facts.partnershipNow.runs}.`;
   } else if (facts.over) {
     shape = "over";
-    reason = `That ends over ${facts.over.overNumber}, which cost ${runsWord(facts.over.runs)}. ${facts.chaseAfter ? chaseReason(facts) : scoreReason(facts)}`;
+    extra = `That ends the over with ${runsWord(facts.over.runs)}, and ${shortTeam(facts.score.battingTeam)} are ${facts.score.runs} for ${facts.score.wickets}.`;
+  } else if (facts.lastOver) {
+    shape = "last-over";
+    extra = `This is the last over, and ${shortTeam(facts.score.battingTeam)} need ${facts.chaseAfter.needed} from ${ballsWord(facts.chaseAfter.ballsLeft)}.`;
+  } else if (facts.targetNear && (facts.eventKind === "four" || facts.eventKind === "six" || facts.eventKind === "wicket")) {
+    shape = "near";
+    extra = `${shortTeam(facts.score.battingTeam)} need ${facts.chaseAfter.needed} from ${ballsWord(facts.chaseAfter.ballsLeft)}.`;
+  } else if (facts.eventKind === "four" || facts.eventKind === "six" || facts.dotsInARow >= 3 || facts.eventKind === "wicket") {
+    shape = "notable";
+    extra = facts.chaseAfter ? rateMeaning(facts) : `${batter} is ${facts.batterRuns} from ${ballsWord(facts.batterBalls)}.`;
   } else if (facts.newBatterFirstBall) {
-    shape = "new-batter";
-    reason = `This is ${facts.batter}'s first ball, so ${facts.chaseAfter ? chaseReason(facts) : scoreReason(facts)}`;
-  } else if (facts.eventKind === "four" || facts.eventKind === "six") {
-    shape = "boundary";
-    reason = facts.chaseAfter ? chaseReason(facts) : scoreReason(facts);
-    if (!recentHistory(previousLines, facts.batter, "phase") && historyUsable(facts.phaseSample)) {
-      reason += ` In the ${facts.phaseName} in ${facts.historyScope}, ${facts.batter} has scored ${facts.phaseSample.runs} from ${ballsWord(facts.phaseSample.balls)}.`;
-      historyKey = "phase";
-    }
-  } else if (facts.eventKind === "dot" && facts.chaseAfter) {
-    shape = "chase-dot";
-    reason = chaseReason(facts);
-  } else if (facts.spell && facts.spell.wickets > 0 && index % 5 === 0) {
-    shape = "spell";
-    reason = `${facts.bowler} has ${wicketsWord(facts.spell.wickets)} for ${runsWord(facts.spell.runs)} in this innings. ${scoreReason(facts)}`;
+    shape = "new";
+    extra = `${batter}'s first ball.`;
   } else {
     shape = "plain";
-    const variants = [
-      facts.chaseAfter ? chaseReason(facts) : scoreReason(facts),
-      scoreReason(facts),
-    ];
-    reason = pick(index, variants);
+    extra = routineReason(facts, players);
   }
 
-  const previousShape = previousLines.length ? previousLines[previousLines.length - 1].shape : null;
-  if (previousShape === shape) {
-    if (facts.chaseAfter && !facts.matchWon) {
-      reason = `${facts.score.battingTeam} are ${facts.score.runs} for ${facts.score.wickets}, and they still need ${runsWord(facts.chaseAfter.needed)} from ${ballsWord(facts.chaseAfter.ballsLeft)}.`;
-      shape = `${shape}-alt`;
-    } else if (!facts.matchWon && !facts.firstInningsDone && facts.eventKind !== "wicket") {
-      reason = `${facts.score.battingTeam} move to ${facts.score.runs} for ${facts.score.wickets} after ${facts.score.overs} overs.`;
+  if (!history && wantH2h) {
+    history = h2hLink(facts, players);
+    historyKey = pairKey;
+  } else if (!history && (facts.eventKind === "four" || facts.eventKind === "six") && index % 4 === 0) {
+    const phaseKey = `${facts.delivery.innings}:${facts.batter}:phase`;
+    const groundKey = `${facts.delivery.innings}:${facts.batter}:ground`;
+    if (!used(previousLines, phaseKey)) {
+      history = phaseLink(facts, players);
+      if (history) historyKey = phaseKey;
+    } else if (!used(previousLines, groundKey)) {
+      history = groundLink(facts, players);
+      if (history) historyKey = groundKey;
     }
-    shape = `${shape}-alt`;
   }
 
-  const eventLead = pick(index, [
-    `${open}, ${facts.eventPhrase}.`,
-    `${open}: ${facts.eventPhrase}.`,
-  ]);
-  const text = `${eventLead} ${reason}`.replace(/\s+/g, " ").replace(/(^|[.!?]\s+)([a-z])/g, (_, lead, letter) => lead + letter.toUpperCase()).trim();
-  return { text, shape, historyKey, batter: facts.batter };
+  let text = `${opening.text} ${extra}`.replace(/\s+/g, " ").trim();
+  if (history && text.length + history.length + 1 <= 220) {
+    text = `${text} ${history}`;
+    maxSentences = Math.max(maxSentences, 3);
+  } else if (history) {
+    historyKey = null;
+  }
+
+  const sentences = text.split(/(?<=[.!?])\s+/).filter(Boolean);
+  if (sentences.length > maxSentences) text = sentences.slice(0, maxSentences).join(" ");
+  if (text.length > 220) text = text.slice(0, 217).replace(/\s+\S*$/, "") + ".";
+
+  return {
+    text,
+    shape,
+    leadKind: opening.leadKind,
+    historyKey,
+    batter: facts.batter,
+    historyScope: facts.historyScope,
+  };
 }
 
-function fallbackLine(facts, previousLines) {
-  return writeLine(facts, previousLines).text;
+function fallbackLine(facts, previousLines, players) {
+  return writeLine(facts, previousLines, players).text;
 }
 
-module.exports = { fallbackLine, writeLine, h2hSentence };
+module.exports = { fallbackLine, writeLine, h2hLink };

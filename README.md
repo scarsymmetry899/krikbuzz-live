@@ -166,7 +166,8 @@ What was checked:
 - Reconnect tests check order, gaps and duplicates, including a ball that arrives during replay.
 - The 50-client script reports measured latency. Those numbers belong in the stage report, not as invented claims.
 - Commentary tests check all 233 replay balls, Kohli v Rabada and Kohli v Rashid Khan facts, validator rejects, a slow provider that does not delay the ball, zero AI calls on the second loop, and Ask refusal for unrecorded questions.
-- The live Gemini API was not called. No key was available.
+- The live Gemini API was not called from this workspace. No key was available here.
+- A later check by the project owner, using gemini-3.5-flash-lite on the earlier wording code, produced two false lines that still passed validation: "K Rabada hits V Kohli for six" and "Arshad Khan hits V Kohli for six". The model saw only anonymous tokens, so it swapped batter and bowler. The design now keeps the opening clause in code, gives the model named tokens such as {BATTER} and {BOWLER}, and rejects a line that makes the bowler the scorer or the batter the bowler. That live check was not repeated here.
 
 No secrets are stored in the repo. `.env` is gitignored.
 

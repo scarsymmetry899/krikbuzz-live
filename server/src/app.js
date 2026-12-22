@@ -195,7 +195,7 @@ function createApp({ liveDb, matchStore, history, commentary, provider }) {
         historyApi: history,
         targetRuns: matchStore.demoMatch.targetRuns,
       });
-      res.json({ answer: result.answer });
+      res.json({ answer: result.answer, suggestions: result.suggestions || [] });
     });
   });
 

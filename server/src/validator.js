@@ -125,7 +125,7 @@ function validateLine(text, facts, knownNames) {
       const window = stop === -1 ? rawWindow : rawWindow.slice(0, stop);
       const nearby = [...window.matchAll(/\d+(?:\.\d+)?/g)].map((match) => match[0]);
       for (const number of nearby) {
-        const ok = bindings.some((binding) => binding.names.includes(name) && binding.numbers.includes(number));
+        const ok = bindings.some((binding) => binding.numbers.includes(number) && binding.names.some((bound) => bound === name || bound.endsWith(` ${label}`) || bound === label));
         const globalOk = bindings.some((binding) => binding.numbers.includes(number) && binding.names.length === 0);
         if (!ok && !globalOk) {
           const anyone = bindings.some((binding) => binding.numbers.includes(number));

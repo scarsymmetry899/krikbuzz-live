@@ -138,7 +138,7 @@ An endless loop would otherwise grow forever. After each insert the store delete
 
 The ball is written and broadcast before any commentary work. Facts for a delivery are a pure function of the delivery index: the same 233 balls always produce the same facts, even after a restart.
 
-Code writes the finished commentary line first. If an AI key is present, the model is asked to rephrase that line after names and numbers have been replaced with placeholders such as `{P0}` and `{N1}`. Code then puts the real names and numbers back. The model cannot change a figure, because it never sees the figure. This is safer than asking the model to write from a fact list and then checking the result.
+Code writes the finished commentary line first, including the opening clause that names the bowler, the batter and the outcome. If an AI key is present, the model may rewrite only the explanation after that opening. Names and numbers in the explanation are replaced with named tokens such as `{BATTER}`, `{BOWLER}` and `{H2H_RUNS}`, and each token is explained in the prompt. Code puts the real values back. A role check rejects a line that makes the bowler the scorer or the batter the bowler. Anonymous tokens were not enough: a real check swapped batter and bowler.
 
 Only a validated AI line is cached, keyed by delivery index and facts version. A fallback line is shown immediately and is not cached, so a later loop can try the AI again within the rate limit. A background prewarm fills the cache before those balls are bowled. `npm run seed:commentary` writes `data/commentary_seed.json` when a key is available. The seed file contains lines only, never the key.
 

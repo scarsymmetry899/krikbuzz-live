@@ -4,7 +4,17 @@ const config = require("./config");
 const { FACTS_VERSION, buildFacts } = require("./facts");
 const { writeLine } = require("./fallback");
 const { validateLine } = require("./validator");
-const { templatize, fillTemplate, samePlaceholders, hasBareNumberOrName } = require("./placeholders");
+const {
+  splitOpening,
+  tokenValues,
+  templatizeExplanation,
+  validateExplanation,
+  fillExplanation,
+  roleProblem,
+  templateHash,
+  buildPrompt,
+  historyTokens,
+} = require("./wording");
 
 function seedPath() {
   return path.resolve(__dirname, "../../data/commentary_seed.json");
@@ -51,18 +61,20 @@ function createCommentary({ liveDb, history, matchStore, provider }) {
   let windowCount = 0;
   let backoffUntil = 0;
   const lineMemo = [];
-
-  loadSeed();
+  let seedLoaded = false;
 
   function loadSeed() {
+    if (seedLoaded) return;
+    seedLoaded = true;
     const file = seedPath();
     if (!fs.existsSync(file)) return;
     const seed = JSON.parse(fs.readFileSync(file, "utf8"));
     if (seed.factsVersion !== FACTS_VERSION || !Array.isArray(seed.lines)) return;
     for (const row of seed.lines) {
-      if (row && row.source === "ai" && row.text) {
-        writeCache.run(row.deliveryIndex, FACTS_VERSION, row.text, "ai");
-      }
+      if (!row || row.source !== "ai" || !row.text) continue;
+      const prepared = prepareLine(row.deliveryIndex);
+      if (row.templateHash && row.templateHash !== prepared.hash) continue;
+      writeCache.run(row.deliveryIndex, FACTS_VERSION, row.text, "ai");
     }
   }
 
@@ -95,7 +107,7 @@ function createCommentary({ liveDb, history, matchStore, provider }) {
     const previous = [];
     for (let i = 0; i < index; i += 1) previous.push(lineForIndex(i).written);
     const facts = factsForIndex(index);
-    const written = writeLine(facts, previous);
+    const written = writeLine(facts, previous, demo.players);
     facts.line = written.text;
     facts.shape = written.shape;
     facts.historyKey = written.historyKey;
@@ -123,9 +135,9 @@ function createCommentary({ liveDb, history, matchStore, provider }) {
       },
       {
         id: "stand",
-        text: `stand of ${facts.partnershipBefore.runs} runs from ${facts.partnershipBefore.balls} balls`,
+        text: `stand of ${facts.partnershipNow.runs} runs from ${facts.partnershipNow.balls} balls`,
         names: [],
-        numbers: [String(facts.partnershipBefore.runs), String(facts.partnershipBefore.balls)],
+        numbers: [String(facts.partnershipNow.runs), String(facts.partnershipNow.balls), String(facts.partnershipBefore.runs), String(facts.partnershipBefore.balls)],
       },
       {
         id: "spell",
@@ -176,26 +188,57 @@ function createCommentary({ liveDb, history, matchStore, provider }) {
     return true;
   }
 
-  async function rephrase(facts, codeLine) {
-    const packed = templatize(codeLine, [...facts.allowedNames, ...knownNames]);
-    const prompt = [
-      "Rephrase this cricket commentary in one or two short sentences.",
-      "Keep every placeholder token exactly as written, including braces.",
-      "Do not add names, numbers, or new facts.",
-      "Do not mention line, length, bounce, shot type, fielders, crowd, weather, or emotion.",
-      packed.template,
-    ].join("\n");
+  function prepareLine(index) {
+    const { facts, written } = lineForIndex(index);
+    const parts = splitOpening(written.text);
+    const values = tokenValues(facts, demo.players);
+    const packed = templatizeExplanation(parts.explanation, values);
+    for (const token of packed.used) {
+      if (token.startsWith("N") && values[token]) {
+        // leftover numbers are filled from the values map written during templatize
+      }
+    }
+    return {
+      facts,
+      written,
+      opening: parts.opening,
+      values,
+      template: packed.template,
+      allowedTokens: packed.used,
+      hash: templateHash(parts.opening, packed.template),
+    };
+  }
+
+  async function rephrase(index, rejection) {
+    const prepared = prepareLine(index);
+    if (!prepared.template) return { text: null, reason: "no explanation" };
+    const prompt = buildPrompt({
+      opening: prepared.opening,
+      explanationTemplate: prepared.template,
+      values: prepared.values,
+      historyRequired: Boolean(prepared.written.historyKey),
+      rejection,
+    });
     const raw = await Promise.race([
       provider.complete(prompt),
       new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), config.commentaryTimeoutMs)),
     ]);
     const candidate = String(raw || "").trim();
-    if (!samePlaceholders(packed.template, candidate)) return null;
-    if (hasBareNumberOrName(candidate, knownNames)) return null;
-    const filled = fillTemplate(candidate, packed.nameMap, packed.numberMap);
-    const checked = validateLine(filled, facts, knownNames);
-    if (!checked.ok) return null;
-    return filled;
+    const tokenCheck = validateExplanation(candidate, {
+      allowedTokens: prepared.allowedTokens,
+      requiredAny: !prepared.facts.h2h || !prepared.facts.h2h.balls
+        ? ["BATTER", "BOWLER"]
+        : historyTokens(prepared.written.historyKey),
+      historyRequired: Boolean(prepared.written.historyKey),
+    });
+    if (!tokenCheck.ok) return { text: null, reason: tokenCheck.reason };
+    const filledExplanation = fillExplanation(candidate, prepared.values);
+    const filled = `${prepared.opening} ${filledExplanation}`.replace(/\s+/g, " ").trim();
+    const role = roleProblem(filled, prepared.facts, demo.players);
+    if (role) return { text: null, reason: role };
+    const checked = validateLine(filled, prepared.facts, knownNames);
+    if (!checked.ok) return { text: null, reason: checked.reason };
+    return { text: filled, reason: null, hash: prepared.hash };
   }
 
   async function wordIndex(index) {
@@ -209,21 +252,26 @@ function createCommentary({ liveDb, history, matchStore, provider }) {
     }
 
     try {
-      const aiText = await rephrase(facts, fallback);
-      if (!aiText) return { text: fallback, source: "fallback", facts };
-      writeCache.run(index, FACTS_VERSION, aiText, "ai");
-      return { text: aiText, source: "ai", facts };
+      const ai = await rephrase(index);
+      if (!ai.text) return { text: fallback, source: "fallback", facts, reason: ai.reason };
+      writeCache.run(index, FACTS_VERSION, ai.text, "ai");
+      return { text: ai.text, source: "ai", facts, hash: ai.hash };
     } catch (error) {
-      if (error.status === 429) backoffUntil = Date.now() + 15000;
-      return { text: fallback, source: "fallback", facts };
+      if (error.status === 429 || error.status === 503) backoffUntil = Date.now() + 15000;
+      return { text: fallback, source: "fallback", facts, reason: error.message };
     }
   }
 
   function schedule(ball, hub) {
     queue = queue
       .then(async () => {
-        const line = await wordIndex(ball.deliveryIndex);
-        const facts = lineForIndex(ball.deliveryIndex).facts;
+        loadSeed();
+        const cached = readCache.get(ball.deliveryIndex, FACTS_VERSION);
+        const prepared = lineForIndex(ball.deliveryIndex);
+        const line = cached && cached.source === "ai"
+          ? { text: cached.text, source: "cache" }
+          : { text: prepared.written.text, source: "fallback" };
+        const facts = prepared.facts;
         writeCommentary.run(ball.matchId, ball.seq, line.text, line.source, JSON.stringify(facts));
         if (hub) {
           hub.broadcastCommentary(ball.matchId, {
@@ -233,6 +281,9 @@ function createCommentary({ liveDb, history, matchStore, provider }) {
             source: line.source,
           });
         }
+        if (line.source === "fallback") {
+          wordIndex(ball.deliveryIndex).catch(() => null);
+        }
         return line;
       })
       .catch(() => null);
@@ -240,6 +291,7 @@ function createCommentary({ liveDb, history, matchStore, provider }) {
   }
 
   function prewarm() {
+    loadSeed();
     if (!provider || provider.name === "none") return Promise.resolve();
     queue = queue.then(async () => {
       for (let index = 0; index < demo.deliveries.length; index += 1) {
@@ -261,14 +313,19 @@ function createCommentary({ liveDb, history, matchStore, provider }) {
 
   function attach(ball) {
     const row = get(ball.matchId, ball.seq);
-    return { ...ball, commentary: row ? { text: row.text, source: row.source } : null };
+    return {
+      ...ball,
+      commentary: row ? { text: row.text, source: row.source, historyScope: row.facts.historyScope || null } : null,
+    };
   }
 
   function factsForBall(ball) {
     return lineForIndex(ball.deliveryIndex).facts;
   }
 
-  return { schedule, get, attach, factsForBall, factsForIndex, lineForIndex, prewarm, provider, wordIndex };
+  loadSeed();
+
+  return { schedule, get, attach, factsForBall, factsForIndex, lineForIndex, prewarm, provider, wordIndex, prepareLine, rephrase };
 }
 
 module.exports = { createCommentary, seedPath };
