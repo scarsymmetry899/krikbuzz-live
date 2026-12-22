@@ -1,0 +1,262 @@
+:root {
+  --ink: #14110d;
+  --paper: #f4efe4;
+  --panel: #fffaf1;
+  --line: #d9cbb3;
+  --gold: #c9842a;
+  --clay: #9a3b2f;
+  --moss: #2f5d50;
+  --muted: #6d6254;
+  --focus: #1d4e89;
+  font-family: "Palatino Linotype", Palatino, "Iowan Old Style", "Times New Roman", serif;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at top right, rgba(201, 132, 42, 0.16), transparent 32%),
+    var(--paper);
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button:focus-visible,
+input:focus-visible,
+a:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.auth-shell,
+.page {
+  width: min(1100px, calc(100% - 1.5rem));
+  margin: 0 auto;
+  padding: 1.25rem 0 2.5rem;
+}
+
+.auth-card,
+.panel,
+.scoreboard,
+.topbar {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+
+.auth-card {
+  max-width: 28rem;
+  margin: 8vh auto;
+  padding: 1.5rem;
+}
+
+.eyebrow,
+.replay-badge,
+.brand {
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 0.78rem;
+  color: var(--clay);
+  font-family: "Avenir Next", "Segoe UI", sans-serif;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.15;
+  margin: 0.3rem 0 0.6rem;
+}
+
+.lede,
+.meta,
+.fine,
+.who,
+footer {
+  color: var(--muted);
+}
+
+.mode-switch {
+  display: flex;
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+
+.mode-switch button,
+.topbar button,
+.primary {
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 999px;
+  padding: 0.45rem 0.9rem;
+  cursor: pointer;
+}
+
+.mode-switch button.active,
+.primary {
+  background: var(--ink);
+  color: var(--paper);
+  border-color: var(--ink);
+}
+
+form {
+  display: grid;
+  gap: 0.8rem;
+}
+
+label {
+  display: grid;
+  gap: 0.3rem;
+  font-family: "Avenir Next", "Segoe UI", sans-serif;
+  font-size: 0.95rem;
+}
+
+input {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0.65rem 0.75rem;
+  background: white;
+}
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.8rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.scoreboard {
+  padding: 1.1rem 1.2rem 1.3rem;
+  margin-bottom: 1rem;
+}
+
+.score-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.scoreboard h1 {
+  font-size: clamp(2rem, 8vw, 3.4rem);
+}
+
+.overs,
+.this-ball {
+  font-size: 1.05rem;
+}
+
+.conn-live {
+  color: var(--moss);
+}
+.conn-reconnecting,
+.conn-catching-up,
+.conn-connecting {
+  color: var(--gold);
+}
+.conn-error,
+.error {
+  color: var(--clay);
+}
+
+.grid {
+  display: grid;
+  gap: 1rem;
+}
+
+.panel {
+  padding: 1rem 1.1rem 1.2rem;
+}
+
+.history-list {
+  display: grid;
+  gap: 0.8rem;
+}
+
+.history-list dt {
+  font-weight: 700;
+}
+
+.history-list dd {
+  margin: 0.2rem 0 0;
+}
+
+.feed {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.45rem;
+  max-height: 22rem;
+  overflow: auto;
+}
+
+.feed li {
+  display: grid;
+  grid-template-columns: 4.2rem 1fr;
+  gap: 0.5rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--line);
+  font-family: "Avenir Next", "Segoe UI", sans-serif;
+  font-size: 0.95rem;
+}
+
+.seq {
+  color: var(--clay);
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: "Avenir Next", "Segoe UI", sans-serif;
+  font-size: 0.92rem;
+}
+
+caption {
+  text-align: left;
+  font-weight: 700;
+  margin: 0.6rem 0;
+}
+
+th,
+td {
+  text-align: left;
+  padding: 0.35rem 0.3rem;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.dismissal {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 0.8rem;
+}
+
+footer {
+  margin-top: 1.5rem;
+  font-size: 0.9rem;
+}
+
+@media (min-width: 900px) {
+  .grid {
+    grid-template-columns: 1.1fr 0.9fr;
+  }
+  .grid .panel:last-child {
+    grid-column: 1 / -1;
+  }
+}
