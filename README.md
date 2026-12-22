@@ -20,6 +20,9 @@ The bundled tables were built from Tigzig's ODC-BY copy of Cricsheet. Tigzig is 
 - Demo match id `demo`: replay of IPL 2026 final, match 1535465, 31 May 2026, Ahmedabad. GT 155/8, RCB 161/5. 233 deliveries. Labelled as a replay. One ball every 3 seconds, looping forever. Sequence numbers keep increasing across loops and restarts.
 - History panel: batter v bowler, batter at this ground, batter by phase, and similar IPL chases. Samples under 12 balls are marked small.
 - Mobile-first UI with loading, empty, error, reconnecting and catching-up states.
+- Server commentary for every ball. The ball is broadcast first. A separate WebSocket message `{ "type": "commentary", "seq", "text", "source" }` follows. `GET /api/matches/:id/balls` adds a `commentary` field when the line is stored.
+- `POST /api/matches/:id/ask` `{ "question" }` → `{ "answer" }`.
+- `GET /api/matches/:id/recap?since=<seq>` returns a short "While you were away" text.
 
 ## What is not built yet
 
@@ -27,12 +30,11 @@ These are planned and have no fake buttons:
 
 - Predictions and leaderboard (M4)
 - Fan chat and moderation (M5)
-- AI commentary and Ask the match (M6)
 - Follow by sound, voice Ask, catch-up recap audio
 - Pitch map tagging
 - Cricket terms explained in context
 
-The contract paths for predictions, leaderboard, chat and ask exist and return HTTP 501 with a clear "not built" error.
+The contract paths for predictions, leaderboard and chat exist and return HTTP 501 with a clear "not built" error. Ask is built on the server. The V3 match screen shows the commentary line when the server sends one.
 
 ## Setup
 
@@ -128,12 +130,25 @@ Do not treat a sleeping free PaaS as "always up". See `ARCHITECTURE.md` for the 
 | M3 Realtime and reconnect | Built |
 | M4 Predictions | Not built |
 | M5 Chat | Not built |
-| M6 AI commentary and Ask | Not built |
+| M6 AI commentary and Ask | Built on the server. The V3 client shows the commentary line. |
 | M7 UI states and basics | Built for this stage |
 | History foundation | Built |
 | Design stage: pitch interface | Built |
-| Sound, voice, pitch map, Ask | Not built |
-| Commentary | Not built. The match screen leaves a plain home for it. |
+| Sound, voice, pitch map | Not built |
+
+## Commentary and Ask
+
+Code computes the facts. An AI model may only word those facts. If there is no `GEMINI_API_KEY`, the server writes the line itself and the app still works.
+
+Default model name: `gemini-3.5-flash-lite`. Google's model list names this as the current Flash-Lite text model, and `gemini-2.5-flash` requests are documented as routing to it: [models](https://ai.google.dev/gemini-api/docs/models).
+
+Free-tier limits are not published as a fixed table. Google says limits depend on the model and usage tier, are applied per project, and can be viewed in Google AI Studio. Specified limits are not guaranteed. Exceeding RPM, input TPM or RPD returns HTTP 429. Requests per day reset at midnight Pacific time. See [rate limits](https://ai.google.dev/gemini-api/docs/rate-limits). This server rate-limits commentary calls, queues them, and backs off for 15 seconds after a 429. Only validated AI lines are cached, by delivery index and facts version. A fallback line is not cached, so a later loop can retry within the limit. After every delivery has a cached AI line, the next loop makes no new AI call.
+
+The real Gemini path was not tested here, because no API key was available. Tests use a fake provider. Never put a key in the repo, logs, or browser.
+
+Ask parses the player or team and the metric in code: runs, balls, fours, sixes, strike rate, wickets, economy, best bowler, top scorer, head to head, ground, phase, partnership, over, chase, and the result. It can also explain a small glossary of cricket terms. Weather, pitch, line, length, shot and fielding get "The data does not record that." An unclear question gets a short note of what Ask can answer.
+
+To generate a seed file of AI lines, set `GEMINI_API_KEY` and run `npm run seed:commentary`. That path has not been run here.
 
 ## AI usage log
 
@@ -151,6 +166,9 @@ What was checked:
 - Contract tests cover health, signup, login, roles, balls `since`, and admin simulate.
 - Reconnect tests check order, gaps and duplicates, including a ball that arrives during replay.
 - The 50-client script reports measured latency. Those numbers belong in the stage report, not as invented claims.
+- Commentary tests check all 233 replay balls, Kohli v Rabada and Kohli v Rashid Khan facts, validator rejects, a slow provider that does not delay the ball, zero AI calls on the second loop, and Ask refusal for unrecorded questions.
+- The live Gemini API was not called from this workspace. No key was available here.
+- A later check by the project owner, using gemini-3.5-flash-lite on the earlier wording code, produced two false lines that still passed validation: "K Rabada hits V Kohli for six" and "Arshad Khan hits V Kohli for six". The model saw only anonymous tokens, so it swapped batter and bowler. The design now keeps the opening clause in code, gives the model named tokens such as {BATTER} and {BOWLER}, and rejects a line that makes the bowler the scorer or the batter the bowler. That live check was not repeated here.
 - Design stage: an AI coding agent rebuilt the interface from the approved pitch direction. Checked in the browser at 320, 390, 768 and 1440 px, including login, a four, a six, a caught wicket, a stumped wicket, an lbw, a wide, an over with extra deliveries, the chase, and reconnecting. The replay has no bowled wicket, no-ball or bye, so those shapes were checked as drawings, not as live balls.
 
 No secrets are stored in the repo. `.env` is gitignored.

@@ -111,7 +111,34 @@ function createHistory(historyDb) {
     };
   }
 
-  return { meta, forBall, phaseForOver };
+  function similarChases(afterOver, needed, wickets) {
+    const row = similar.get(
+      afterOver,
+      needed - 6,
+      needed + 6,
+      Math.max(0, wickets - 1),
+      wickets + 1
+    );
+    return {
+      situations: row.situations,
+      won: row.won || 0,
+      lost: row.lost || 0,
+    };
+  }
+
+  function pair(batterId, bowlerId) {
+    return withRates(batterBowler.get(batterId, bowlerId));
+  }
+
+  function atGround(batterId, ground) {
+    return withRates(batterGround.get(batterId, ground));
+  }
+
+  function byPhase(batterId, phase) {
+    return withRates(batterPhase.get(batterId, phase));
+  }
+
+  return { meta, forBall, phaseForOver, pair, atGround, byPhase, similarChases };
 }
 
 module.exports = { createHistory, SMALL_SAMPLE };

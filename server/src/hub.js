@@ -23,6 +23,18 @@ function createHub() {
     }
   }
 
+  function broadcastCommentary(matchId, message) {
+    for (const client of clients) {
+      if (client.matchId !== matchId) continue;
+      if (client.replaying) {
+        client.commentaryQueue = client.commentaryQueue || [];
+        client.commentaryQueue.push(message);
+        continue;
+      }
+      send(client, message);
+    }
+  }
+
   function broadcastBall(matchId, ballMessage) {
     for (const client of clients) {
       if (client.matchId !== matchId) continue;
@@ -36,7 +48,7 @@ function createHub() {
     }
   }
 
-  function replayThenLive(client, missedBalls) {
+  function replayThenLive(client, missedBalls, commentaryForSeq) {
     client.replaying = true;
     client.queue = client.queue || [];
 
@@ -63,13 +75,24 @@ function createHub() {
         send(client, ball);
         client.lastSeq = ball.seq;
       }
+      if (commentaryForSeq) {
+        for (const ball of missedBalls) {
+          const stored = commentaryForSeq(ball.seq);
+          if (stored) {
+            send(client, { type: "commentary", seq: ball.seq, text: stored.text, source: stored.source });
+          }
+        }
+      }
+      const commentary = client.commentaryQueue || [];
+      client.commentaryQueue = [];
+      for (const message of commentary) send(client, message);
       send(client, { type: "caught_up", seq: client.lastSeq, matchId: client.matchId });
     };
 
     sendNext(0);
   }
 
-  return { add, remove, send, broadcastBall, replayThenLive, clients };
+  return { add, remove, send, broadcastBall, broadcastCommentary, replayThenLive, clients };
 }
 
 module.exports = { createHub };

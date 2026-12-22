@@ -5,6 +5,7 @@
   "description": "Krikbuzz Live: a real-time cricket match centre",
   "scripts": {
     "build:history": "python3 scripts/build_history.py",
+    "seed:commentary": "node scripts/seed_commentary.js",
     "build:client": "npm run build --prefix client",
     "build": "npm run build:client",
     "start": "node server/src/index.js",

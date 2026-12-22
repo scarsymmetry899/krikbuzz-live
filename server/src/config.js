@@ -38,6 +38,11 @@ module.exports = {
   simulatorEnabled: String(process.env.SIMULATOR_ENABLED ?? "true") !== "false",
   simulatorIntervalMs: Number(process.env.SIMULATOR_INTERVAL_MS || 3000),
   ballRetention: Number(process.env.BALL_RETENTION || 5000),
+  geminiApiKey: process.env.GEMINI_API_KEY || "",
+  geminiModel: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
+  commentaryTimeoutMs: Number(process.env.COMMENTARY_TIMEOUT_MS || 2500),
+  commentaryPerMinute: Number(process.env.COMMENTARY_PER_MINUTE || 8),
+  askPerMinute: Number(process.env.ASK_PER_MINUTE || 10),
   seedFan: {
     email: process.env.SEED_FAN_EMAIL || "",
     password: process.env.SEED_FAN_PASSWORD || "",

@@ -6,8 +6,10 @@ const { WebSocketServer } = require("ws");
 const config = require("./config");
 const { hashPassword, verifyPassword, signToken, readToken, publicUser } = require("./auth");
 const { createHub } = require("./hub");
+const { answerQuestion } = require("./ask");
+const { recapSince } = require("./recap");
 
-function createApp({ liveDb, matchStore, history }) {
+function createApp({ liveDb, matchStore, history, commentary, provider }) {
   const app = express();
   const hub = createHub();
   app.use(express.json({ limit: "32kb" }));
@@ -115,7 +117,7 @@ function createApp({ liveDb, matchStore, history }) {
     if (!Number.isFinite(since) || since < 0) {
       return res.status(400).json({ error: "since must be a non-negative integer" });
     }
-    const balls = matchStore.listBallsSince("demo", since);
+    const balls = matchStore.listBallsSince("demo", since).map((ball) => (commentary ? commentary.attach(ball) : ball));
     const snap = matchStore.snapshot("demo");
     res.json({
       balls,
@@ -137,7 +139,18 @@ function createApp({ liveDb, matchStore, history }) {
     if (req.params.id !== "demo") return res.status(404).json({ error: "match not found" });
     const ball = matchStore.emitNextBall("demo");
     hub.broadcastBall("demo", ball);
+    if (commentary) commentary.schedule(ball, hub);
     res.json({ ball });
+  });
+
+  app.get("/api/matches/:id/recap", (req, res) => {
+    if (req.params.id !== "demo") return res.status(404).json({ error: "match not found" });
+    const since = Number(req.query.since ?? 0);
+    if (!Number.isFinite(since) || since < 0) {
+      return res.status(400).json({ error: "since must be a non-negative integer" });
+    }
+    const balls = matchStore.listBallsSince("demo", 0);
+    res.json(recapSince(balls, since, matchStore.demoMatch.targetRuns, matchStore.demoMatch.players));
   });
 
   // Later stages: predictions, chat, ask. Documented as not built.
@@ -150,8 +163,40 @@ function createApp({ liveDb, matchStore, history }) {
   app.post("/api/matches/:id/chat", (_req, res) => {
     res.status(501).json({ error: "Chat is not built in this stage" });
   });
-  app.post("/api/matches/:id/ask", (_req, res) => {
-    res.status(501).json({ error: "Ask the match is not built in this stage" });
+  const askHits = new Map();
+  app.post("/api/matches/:id/ask", async (req, res) => {
+    if (req.params.id !== "demo") return res.status(404).json({ error: "match not found" });
+    authOptional(req, res, async () => {
+      const key = req.user ? `user:${req.user.id}` : `ip:${req.ip}`;
+      const now = Date.now();
+      const hits = (askHits.get(key) || []).filter((time) => now - time < 60000);
+      if (hits.length >= config.askPerMinute) {
+        return res.status(429).json({ error: "Too many questions. Try again shortly." });
+      }
+      hits.push(now);
+      askHits.set(key, hits);
+      const question = String(req.body?.question || "");
+      const snap = matchStore.snapshot("demo");
+      const historyRow = snap.lastBall?.history || null;
+      const knownNames = matchStore.demoMatch.players.map((player) => player.name);
+      const deliveries = snap.lastBall
+        ? matchStore.loopDeliveriesUntil("demo", snap.lastBall.loopNumber, snap.lastBall.seq).map((ball) => ball.delivery)
+        : [];
+      const result = await answerQuestion({
+        question,
+        snap,
+        history: historyRow,
+        provider,
+        knownNames,
+        deliveries,
+        players: matchStore.demoMatch.players,
+        teams: matchStore.demoMatch.teams,
+        ground: matchStore.demoMatch.ground,
+        historyApi: history,
+        targetRuns: matchStore.demoMatch.targetRuns,
+      });
+      res.json({ answer: result.answer, suggestions: result.suggestions || [] });
+    });
   });
 
   const clientDist = path.resolve(__dirname, "../../client/dist");
@@ -183,7 +228,7 @@ function createApp({ liveDb, matchStore, history }) {
       since,
       lastSeq: matchStore.snapshot(matchId).lastSeq,
     });
-    hub.replayThenLive(client, missed);
+    hub.replayThenLive(client, missed, (seq) => (commentary ? commentary.get(matchId, seq) : null));
     ws.on("close", () => hub.remove(client));
     ws.on("error", () => hub.remove(client));
   });
