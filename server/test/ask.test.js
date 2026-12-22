@@ -144,6 +144,18 @@ describe("ask and recap", () => {
     assert.match(await ask("Where did the last ball pitch?"), /Pitching is not recorded/);
     assert.match(await ask("Who will win?"), /do not predict/i);
     assert.match(await ask("How many catches did Kohli take?"), /catch counts are not tracked/i);
+    const rashid = await ask("How has Kohli done against Rashid Khan?");
+    assert.match(rashid, /\b109\b/);
+    assert.match(rashid, /\b82\b/);
+    assert.match(rashid, /\b2\b/);
+    assert.doesNotMatch(rashid, /Which player|not something/);
+    const rashidInitial = await ask("How has V Kohli done against Rashid Khan?");
+    assert.match(rashidInitial, /\b109\b/);
+    assert.match(rashidInitial, /\b82\b/);
+    const rabada = await ask("V Kohli v Rabada");
+    assert.match(rabada, /\b131\b/);
+    assert.match(rabada, /\b91\b/);
+    assert.match(rabada, /\b5\b/);
     const joke = await fetch(base + "/api/matches/demo/ask", {
       method: "POST",
       headers: { "content-type": "application/json" },

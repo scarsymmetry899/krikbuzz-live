@@ -194,4 +194,75 @@ function validateLine(text, facts, knownNames) {
   return { ok: true };
 }
 
-module.exports = { validateLine, BANNED, numbersIn, normalizeNumberWords };
+function digitMultiset(text) {
+  return [...String(text).matchAll(/\d+(?:\.\d+)?/g)].map((match) => match[0]).sort();
+}
+
+function spelledNumbers(text) {
+  const words = Object.keys(WORD_NUMBERS);
+  const found = [];
+  for (const word of words) {
+    const re = new RegExp(`\\b${word}\\b`, "gi");
+    if (re.test(text)) found.push(word.toLowerCase());
+  }
+  return found;
+}
+
+function tailOf(line) {
+  const text = String(line || "").trim();
+  const match = text.match(/^[^.!?]+[.!?]\s*([\s\S]*)$/);
+  return match ? match[1].trim() : "";
+}
+
+function sentencesOf(text) {
+  return String(text || "")
+    .split(/(?<=[.!?])\s+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
+function validateAiTail(aiLine, codeLine, facts, knownNames, players) {
+  const base = validateLine(aiLine, facts, knownNames);
+  if (!base.ok) return base;
+  const codeTail = tailOf(codeLine);
+  const aiTail = tailOf(aiLine);
+  if (!codeTail) return { ok: true };
+  if (!aiTail) return { ok: false, reason: "missing tail" };
+
+  const codeDigits = digitMultiset(codeTail).join(",");
+  const aiDigits = digitMultiset(aiTail).join(",");
+  if (codeDigits !== aiDigits) return { ok: false, reason: "tail numbers" };
+
+  for (const word of spelledNumbers(aiTail)) {
+    if (!new RegExp(`\\b${word}\\b`, "i").test(codeTail)) return { ok: false, reason: `spelled:${word}` };
+  }
+
+  for (const sentence of sentencesOf(aiTail)) {
+    if (/^[a-z]/.test(sentence)) return { ok: false, reason: "lowercase sentence" };
+  }
+
+  const codeLower = codeTail.toLowerCase();
+  const aiLower = aiTail.toLowerCase();
+  const labels = [];
+  for (const name of knownNames || []) {
+    for (const surname of surnamesOf(name)) labels.push(surname);
+  }
+  for (const team of ["Gujarat", "Titans", "RCB", "Bengaluru", "Gujarat Titans", "Royal Challengers Bengaluru"]) {
+    labels.push(team);
+  }
+  for (const label of labels) {
+    const re = new RegExp(`\\b${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i");
+    if (re.test(codeTail) && !re.test(aiTail)) return { ok: false, reason: `missing:${label}` };
+    if (!re.test(codeTail) && re.test(aiTail)) return { ok: false, reason: `introduced:${label}` };
+  }
+
+  if (/\bstand\b/i.test(codeTail) && !/\b(stand|partnership)\b/i.test(aiTail)) {
+    return { ok: false, reason: "stand" };
+  }
+  void players;
+  void codeLower;
+  void aiLower;
+  return { ok: true };
+}
+
+module.exports = { validateLine, validateAiTail, BANNED, numbersIn, normalizeNumberWords, tailOf };

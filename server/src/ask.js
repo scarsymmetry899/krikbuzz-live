@@ -29,24 +29,43 @@ function wordBoundary(text, phrase) {
   return new RegExp(`\\b${escaped}\\b`, "i").test(text);
 }
 
+function firstIndex(text, phrase) {
+  const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+  const match = new RegExp(`\\b${escaped}\\b`, "i").exec(text);
+  return match ? match.index : -1;
+}
+
 function findPlayers(question, players) {
   const text = String(question || "");
   const hits = [];
-  const full = [];
   for (const player of players || []) {
-    if (wordBoundary(text, player.name)) full.push(player);
+    let index = firstIndex(text, player.name);
+    if (index === -1) {
+      const parts = player.name.split(/\s+/).filter((part) => part.length > 2 && !/^[A-Z]{1,3}$/.test(part));
+      const surname = parts[parts.length - 1];
+      const surnameAt = surname ? firstIndex(text, surname) : -1;
+      const insideFullName = (players || []).some((other) => {
+        const at = firstIndex(text, other.name);
+        return at !== -1 && surnameAt >= at && surnameAt < at + other.name.length;
+      });
+      if (surnameAt !== -1 && !insideFullName) index = surnameAt;
+    }
+    if (index !== -1) hits.push({ player, index });
   }
-  if (full.length) return full;
-  for (const player of players || []) {
-    const parts = player.name.split(/\s+/).filter((part) => part.length > 2 && !/^[A-Z]{1,3}$/.test(part));
-    const surname = parts[parts.length - 1];
-    if (surname && wordBoundary(text, surname)) hits.push(player);
-  }
+  hits.sort((a, b) => a.index - b.index);
   const unique = [];
-  for (const player of hits) {
-    if (!unique.some((item) => item.id === player.id)) unique.push(player);
+  for (const hit of hits) {
+    if (!unique.some((item) => item.id === hit.player.id)) unique.push(hit.player);
   }
   return unique;
+}
+
+function splitMatchup(text) {
+  const marked = String(text || "")
+    .replace(/\b(against|versus)\b/gi, "|")
+    .replace(/\bvs\.?(?=\s|$)/gi, "|")
+    .replace(/(^|\s)v\.?(?=\s)/g, "$1|");
+  return marked.split("|");
 }
 
 function findTeams(question, teams) {
@@ -152,8 +171,8 @@ function answerQuestionSync({ question, snap, deliveries, players, teams, ground
     return { answer: resultText(snap, targetRuns), kind: "result" };
   }
 
-  if (/\b(head to head|against|versus)\b/i.test(text) && named.length >= 2) {
-    const against = text.split(/\bagainst\b|\bversus\b|\bv\b/i);
+  if ((/\b(head to head|against|versus)\b/i.test(text) || splitMatchup(text).length > 1) && named.length >= 2) {
+    const against = splitMatchup(text);
     const left = findPlayers(against[0] || "", players);
     const right = findPlayers(against[1] || "", players);
     const batter = left[0] || named[0];

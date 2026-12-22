@@ -3,7 +3,7 @@ const path = require("path");
 const config = require("./config");
 const { FACTS_VERSION, buildFacts } = require("./facts");
 const { writeLine } = require("./fallback");
-const { validateLine } = require("./validator");
+const { validateLine, validateAiTail } = require("./validator");
 const {
   splitOpening,
   tokenValues,
@@ -236,7 +236,7 @@ function createCommentary({ liveDb, history, matchStore, provider }) {
     const filled = `${prepared.opening} ${filledExplanation}`.replace(/\s+/g, " ").trim();
     const role = roleProblem(filled, prepared.facts, demo.players);
     if (role) return { text: null, reason: role };
-    const checked = validateLine(filled, prepared.facts, knownNames);
+    const checked = validateAiTail(filled, prepared.written.text, prepared.facts, knownNames, demo.players);
     if (!checked.ok) return { text: null, reason: checked.reason };
     return { text: filled, reason: null, hash: prepared.hash };
   }

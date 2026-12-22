@@ -12,7 +12,7 @@ const { loadDemoMatch, createMatchStore } = require("../src/matchStore");
 const { createFakeProvider } = require("../src/provider");
 const { createCommentary } = require("../src/commentary");
 const { createApp } = require("../src/app");
-const { validateLine, normalizeNumberWords } = require("../src/validator");
+const { validateLine, validateAiTail, normalizeNumberWords } = require("../src/validator");
 const { templatize } = require("../src/placeholders");
 
 function echoTemplate(prompt) {
@@ -187,6 +187,36 @@ describe("validator", () => {
     assert.equal(validateLine("Two dots in a row.", ball, names).ok, false);
     assert.equal(validateLine("Before today, in T20 cricket, Kohli scored 131.", ball, names).ok, false);
     assert.equal(validateLine("V Kohli scored 131 from 91 balls against K Rabada.", ball, names).ok, true);
+  });
+
+  it("rejects the ten Gemini tails that changed numbers, names, or partnership wording", () => {
+    const facts = {
+      allowedNames: ["B Sai Sudharsan", "JC Buttler", "Washington Sundar", "N Sindhu", "Gujarat Titans", "K Rabada", "Rasikh Salam"],
+      allowedNumbers: ["0", "1", "2", "4", "8", "12", "14", "17", "29", "36", "45"],
+      bindings: [],
+      batterRunsBefore: 8,
+      dotsInARow: 0,
+      score: { wickets: 2 },
+    };
+    const known = facts.allowedNames;
+    const cases = [
+      ["Sudharsan is 8 from 4 balls.", "Opening. Sudharsan is zero from zero balls."],
+      ["That over has 4 runs so far.", "Opening. That over has zero runs so far."],
+      ["The powerplay ends with Gujarat on 45 for 2.", "Opening. The powerplay ends with Sindhu on 45 for 2."],
+      ["That ends the stand at 29.", "Opening. That ends attendance at 29."],
+      ["Buttler is 14 from 17 balls.", "Opening. Buttler is zero from one balls."],
+      ["2 dots in this over.", "Opening. dot in this over."],
+      ["Sundar is 8 from 12 balls.", "Opening. Sundar is one from two balls."],
+      ["Sundar is 36 from 29 balls.", "Opening. Sundar is four from one ball."],
+      ["Rabada takes 1 run off Sudharsan. Sudharsan is 1 from 2 balls.", "Opening. Rabada takes 1 run off Salam. Salam is 1 from 2 balls."],
+      ["2 dots in this over.", "Opening. dots in this over."],
+    ];
+    for (const [codeTail, bad] of cases) {
+      const codeLine = `Opening. ${codeTail}`;
+      const checked = validateAiTail(bad, codeLine, facts, known, []);
+      assert.equal(checked.ok, false, bad);
+    }
+    assert.equal(validateAiTail("Opening. Sudharsan is 8 from 4 balls.", "Opening. Sudharsan is 8 from 4 balls.", facts, known, []).ok, true);
   });
 
   it("keeps placeholders so a rephrase cannot change a number", () => {
