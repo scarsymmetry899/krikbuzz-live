@@ -1,0 +1,20 @@
+{
+  "name": "krikbuzz-live",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Krikbuzz Live: a real-time cricket match centre",
+  "scripts": {
+    "build:history": "python3 scripts/build_history.py",
+    "build:client": "npm run build --prefix client",
+    "build": "npm run build:client",
+    "start": "node server/src/index.js",
+    "dev": "node server/src/index.js",
+    "test": "node --test --test-concurrency=1 server/test/*.test.js",
+    "test:reconnect": "node scripts/reconnect_test.js",
+    "test:load": "node scripts/load_test_50.js",
+    "lint": "node --check server/src/index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
