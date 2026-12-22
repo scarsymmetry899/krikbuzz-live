@@ -52,30 +52,42 @@ function BoundaryMark({ six, label }) {
   );
 }
 
-function WicketMark({ type, label }) {
-  if (type === "caught" || type === "caught and bowled") {
-    return (
-      <svg width="32" height="28" viewBox="0 0 32 28" role="img" aria-label={label}>
-        <path d="M3 22 C2 14, 7 9, 12 13 L14 20 Z" fill="#F6F8F6" stroke={STROKE} strokeWidth="1.5" />
-        <path d="M29 22 C30 14, 25 9, 20 13 L18 20 Z" fill="#F6F8F6" stroke={STROKE} strokeWidth="1.5" />
-      </svg>
-    );
-  }
-  if (type === "lbw") {
-    return (
-      <svg width="24" height="32" viewBox="0 0 24 32" role="img" aria-label={label}>
-        <path d="M8 29 H16 V18 H13 V6" fill="none" stroke="#D7263D" strokeWidth="2.2" />
-        <path d="M13 6 V3" stroke="#D7263D" strokeWidth="2.2" />
-      </svg>
-    );
-  }
+export function CaughtHands({ label, size = 64 }) {
   return (
-    <svg width="32" height="32" viewBox="0 0 32 32" role="img" aria-label={label}>
-      <path d="M8 26 V10 M16 26 V12 M24 26 V10" stroke={STROKE} strokeWidth="2" />
-      <path d="M7 8 L14 5" stroke="#D7263D" strokeWidth="2.2" />
-      <path d="M18 5 L25 8" stroke="#D7263D" strokeWidth="2.2" />
+    <svg width={size} height={size * 0.78} viewBox="0 0 80 62" role="img" aria-label={label || "Caught"}>
+      <path d="M8 48 C4 30, 16 16, 28 24 L32 42 Z" fill="#F4F7F5" stroke={STROKE} strokeWidth="2" />
+      <path d="M72 48 C76 30, 64 16, 52 24 L48 42 Z" fill="#F4F7F5" stroke={STROKE} strokeWidth="2" />
+      <circle cx="40" cy="30" r="12" fill="#F4F7F5" stroke={STROKE} strokeWidth="2" />
+      <path d="M40 19 C36 24, 36 36, 40 41" fill="none" stroke={STROKE} strokeWidth="1.2" />
     </svg>
   );
+}
+
+export function BrokenStumps({ label, size = 56 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 48 48" role="img" aria-label={label || "Wicket"}>
+      <path d="M12 42 V16 M24 42 V18 M36 42 V16" stroke={STROKE} strokeWidth="3" />
+      <path d="M10 12 L20 7" stroke="#D7263D" strokeWidth="3.2" />
+      <path d="M28 7 L38 12" stroke="#D7263D" strokeWidth="3.2" />
+    </svg>
+  );
+}
+
+export function RaisedFinger({ label, size = 56 }) {
+  return (
+    <svg width={size * 0.7} height={size} viewBox="0 0 36 52" role="img" aria-label={label || "LBW"}>
+      <path d="M14 48 H24 V28 H20 V8" fill="none" stroke="#D7263D" strokeWidth="3" />
+      <path d="M20 8 V4" stroke="#D7263D" strokeWidth="3" />
+    </svg>
+  );
+}
+
+function WicketMark({ type, label }) {
+  if (type === "caught" || type === "caught and bowled") {
+    return <CaughtHands label={label} size={34} />;
+  }
+  if (type === "lbw") return <RaisedFinger label={label} size={32} />;
+  return <BrokenStumps label={label} size={32} />;
 }
 
 export function UmpireSignal({ kind, label }) {

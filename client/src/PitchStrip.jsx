@@ -1,34 +1,54 @@
 import { BallMark } from "./shapes.jsx";
 
-export default function PitchStrip({ balls, bowler, striker, covered }) {
+export default function PitchStrip({
+  balls,
+  bowler,
+  striker,
+  covered,
+  catchingUp,
+  missedCount,
+  previousOverKeys,
+}) {
   return (
     <section className="pitch-block" aria-labelledby="pitch-title">
       <div className="pitch-ends">
-        <p>{bowler || "Bowler"}</p>
-        <p id="pitch-title">This over</p>
-        <p>{striker || "Striker"}</p>
+        <p className="end-bowler">Bowler {bowler || ""}</p>
+        <p id="pitch-title">22 yards</p>
+        <p className="end-striker mobile-striker">Striker {striker || ""}</p>
       </div>
-      <div className={`pitch-strip ${covered ? "covered" : ""}`}>
-        <svg className="pitch-ground horizontal" viewBox="0 0 660 120" role="img" aria-label="Pitch, 22 yards by 10 feet">
-          <rect x="0" y="10" width="660" height="100" fill="#DCC590" />
+      {catchingUp ? (
+        <p className="away-banner">WHILE YOU WERE AWAY</p>
+      ) : null}
+      <div className={`pitch-strip ${covered ? "covered" : ""} ${catchingUp ? "rolling" : ""}`}>
+        <svg className="pitch-ground horizontal" viewBox="0 0 660 120" role="img" aria-label="Pitch, bowler end on the left, striker end on the right">
+          <rect x="0" y="10" width="660" height="100" fill="#DEC792" />
           <HorizontalCrease end="left" />
           <HorizontalCrease end="right" />
         </svg>
-        <svg className="pitch-ground vertical" viewBox="0 0 120 660" role="img" aria-label="Pitch, 22 yards by 10 feet">
-          <rect x="10" y="0" width="100" height="660" fill="#DCC590" />
+        <svg className="pitch-ground vertical" viewBox="0 0 120 660" role="img" aria-label="Pitch, bowler end at the top, striker end at the bottom">
+          <rect x="10" y="0" width="100" height="660" fill="#DEC792" />
           <VerticalCrease end="top" />
           <VerticalCrease end="bottom" />
         </svg>
         <ol className="pitch-balls">
-          {balls.map((ball, index) => (
-            <li key={`${ball.innings}-${ball.overNo}-${ball.deliveryInOver}-${index}`}>
-              <BallMark ball={ball} />
-            </li>
-          ))}
+          {balls.map((ball, index) => {
+            const key = `${ball.innings}-${ball.overNo}-${ball.deliveryInOver}-${index}`;
+            const previous = previousOverKeys?.has(`${ball.innings}-${ball.overNo}`);
+            return (
+              <li key={key} className={previous ? "previous-over" : ""}>
+                <BallMark ball={ball} />
+              </li>
+            );
+          })}
         </ol>
         {covered ? <div className="covers" aria-hidden="true" /> : null}
       </div>
-      <p className="pitch-note">Balls in order, not where they pitched</p>
+      <p className="end-striker desktop-striker">Striker {striker || ""}</p>
+      <p className="pitch-note">
+        {catchingUp
+          ? `Covers rolled off · ${missedCount} missed balls landed in order`
+          : "Balls in order, not where they pitched"}
+      </p>
     </section>
   );
 }
@@ -39,7 +59,7 @@ function HorizontalCrease({ end }) {
   const popping = bowling + inward * 40;
   const back = bowling - inward * 14;
   return (
-    <g fill="none" stroke="#10243A" strokeWidth="1.6">
+    <g fill="none" stroke="#0D2033" strokeWidth="1.6">
       <path d={`M${bowling} 28 V92`} />
       <path d={`M${popping} 12 V108`} />
       <path d={`M${back} 22 H${popping}`} />
@@ -55,7 +75,7 @@ function VerticalCrease({ end }) {
   const popping = bowling + inward * 40;
   const back = bowling - inward * 16;
   return (
-    <g fill="none" stroke="#10243A" strokeWidth="2">
+    <g fill="none" stroke="#0D2033" strokeWidth="2">
       <path d={`M34 ${bowling} H86`} />
       <path d={`M18 ${popping} H102`} />
       <path d={`M34 ${back} V${popping}`} />
