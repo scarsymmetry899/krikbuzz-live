@@ -134,6 +134,12 @@ An endless loop would otherwise grow forever. After each insert the store delete
 - Similar chases use IPL only, because adding associate T20Is pulls the target distribution down.
 - Predictions, chat and Ask return 501. Later stages can replace those handlers without renaming the paths.
 
+## Match screen
+
+The design stage keeps the same API, scoring and WebSocket flow. The browser now draws the current over on a pitch strip. Balls are placed in order only. The label says they are not where the ball pitched.
+
+Derived display numbers live in `client/src/matchMath.js`: balls left, runs needed, required rate, partnership, this over, and the bowler's spell. Those functions are covered by `server/test/match-math.test.js`. The score itself is still computed on the server.
+
 ## What breaks first at 100,000 fans
 
 1. **One Node process and one WebSocket hub.** 100,000 sockets, each receiving a JSON ball every 3 seconds, will exhaust memory and CPU on a free VM long before SQLite does. The first split is several hub processes behind a load balancer, with Redis pub/sub so every hub sees every ball (G1).
