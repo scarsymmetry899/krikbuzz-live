@@ -36,13 +36,13 @@ The contract paths for predictions, leaderboard, chat and ask exist and return H
 
 ## Setup
 
-Needs Node.js 20+ and, only if you rebuild history, Python 3 with `duckdb`.
+Needs Node.js 22 or 24. This stage was tested on Node 22.24.0 and Node 24.24.0. Rebuilding history also needs Python 3 with `duckdb`. The app itself does not.
 
 ```bash
 cp .env.example .env
 # Edit .env: set TOKEN_SECRET and the seed passwords.
-npm install --prefix server
-npm install --prefix client
+npm ci --prefix server
+npm ci --prefix client
 npm run build --prefix client
 npm start
 ```

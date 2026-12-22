@@ -9,15 +9,19 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ["22", "24"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: ${{ matrix.node-version }}
       - name: Install server
-        run: npm install --prefix server
+        run: npm ci --prefix server
       - name: Install client
-        run: npm install --prefix client
+        run: npm ci --prefix client
       - name: Build client
         run: npm run build --prefix client
       - name: Unit and contract tests
