@@ -1,6 +1,6 @@
 # Krikbuzz Live
 
-A real-time cricket match centre. This repository is stage 1 of a solo contest entry: login, sequenced balls, WebSocket catch-up, a labelled replay of the IPL 2026 final, and a first history panel.
+A real-time cricket match centre. This repository is a solo contest entry: login, sequenced balls, WebSocket catch-up, a labelled replay of the IPL 2026 final, history, commentary, predictions, and fan chat. The match is a replay, not a live broadcast.
 
 **Data: Cricsheet (cricsheet.org), ODC-BY 1.0**
 
@@ -25,14 +25,26 @@ The bundled tables were built from Tigzig's ODC-BY copy of Cricsheet. Tigzig is 
 - `GET /api/matches/:id/recap?since=<seq>` returns a short "While you were away" text.
 - `GET /api/matches/:id/pitch-tags` needs a login and returns hand-tagged deliveries.
 - `PUT` and `DELETE /api/matches/:id/pitch-tags/:deliveryIndex` are admin only. A tag stores length, line, and `x`/`y` from 0 to 1. Fans see a pitch note and dot only when a tag exists.
+- Predictions: `POST /api/matches/:id/predictions` with `{ innings, over, bucket }`. Picks lock when that over starts. A finished over scores 10 for the exact bucket, 3 for an adjacent bucket, otherwise 0.
+- `GET /api/matches/:id/leaderboard` and `GET /api/matches/:id/predictions`.
+- Fan chat: `GET` and `POST /api/matches/:id/chat`. Five messages per 10 seconds. Rejected messages return 422 and are not stored.
 
-## What is not built yet
+## Demo accounts
 
-These are planned and have no fake buttons:
+Seeded from `.env`. Signup cannot create an admin.
 
-- Predictions and leaderboard (M4)
-- Fan chat and moderation (M5)
-The contract paths for predictions, leaderboard and chat exist and return HTTP 501 with a clear "not built" error. The V3 match screen shows live commentary, Ask, catch-up recap, spoken follow-along, voice Ask, cricket-term explanations, and admin pitch-map tags. Untagged balls stay marked as pitching not recorded.
+- Fan: `fan@krikbuzz.local` with `SEED_FAN_PASSWORD`
+- Admin: `admin@krikbuzz.local` with `SEED_ADMIN_PASSWORD`
+
+## API and WebSocket
+
+- `POST /api/auth/signup`, `POST /api/auth/login`, `GET /api/auth/me`
+- `GET /api/matches/demo`, `GET /api/matches/demo/balls?since=<seq>`
+- `WS /ws?matchId=demo&since=<seq>` sends `hello`, missed `ball` messages, queued live balls, stored `commentary`, then `caught_up`. Later messages include `pitch_tag`, `prediction_settled`, and `chat`.
+- `POST /api/matches/demo/ask`, `GET /api/matches/demo/recap?since=<seq>`
+- `POST /api/matches/demo/predictions`, `GET /api/matches/demo/predictions`, `GET /api/matches/demo/leaderboard`
+- `GET` and `POST /api/matches/demo/chat`
+- Unknown `/api/*` paths return JSON `{ "error": "Not found" }`
 
 ## Setup
 
@@ -126,8 +138,8 @@ Do not treat a sleeping free PaaS as "always up". See `ARCHITECTURE.md` for the 
 | M1 Auth and roles | Built |
 | M2 Live feed and scorecard | Built |
 | M3 Realtime and reconnect | Built |
-| M4 Predictions | Not built |
-| M5 Chat | Not built |
+| M4 Predictions | Built. Call the over locks at over start and scores 10 / 3 / 0. |
+| M5 Chat | Built. Rate limit 5 per 10 seconds, local filter, optional Gemini check. |
 | M6 AI commentary and Ask | Built. The V3 client shows live commentary and Ask answers. |
 | M7 UI states and basics | Built for this stage |
 | History foundation | Built |

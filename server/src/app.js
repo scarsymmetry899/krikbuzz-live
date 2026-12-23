@@ -9,11 +9,34 @@ const { createHub } = require("./hub");
 const { answerQuestion } = require("./ask");
 const { recapSince } = require("./recap");
 const { createPitchTagStore, validateTag } = require("./pitchTags");
+const { createPredictionStore } = require("./predictions");
+const { createChatStore } = require("./chat");
+const { moderateMessage } = require("./moderation");
 
 function createApp({ liveDb, matchStore, history, commentary, provider }) {
   const app = express();
   const hub = createHub();
   const pitchTags = createPitchTagStore(liveDb);
+  const predictions = createPredictionStore(liveDb, matchStore);
+  const chat = createChatStore(liveDb);
+  const chatHits = new Map();
+
+  function settleAndBroadcast(ball) {
+    const settled = predictions.settleAfterBall(ball);
+    if (settled && settled.settled.length) {
+      hub.broadcastMatchEvent("demo", {
+        type: "prediction_settled",
+        matchId: "demo",
+        loopNumber: settled.loopNumber,
+        innings: settled.innings,
+        over: settled.over,
+        runs: settled.runs,
+        bucket: settled.actual,
+        results: settled.settled,
+      });
+    }
+    return settled;
+  }
   app.use(express.json({ limit: "32kb" }));
 
   const findUserByEmail = liveDb.prepare("SELECT * FROM users WHERE email = ?");
@@ -146,6 +169,7 @@ function createApp({ liveDb, matchStore, history, commentary, provider }) {
     const ball = matchStore.emitNextBall("demo");
     hub.broadcastBall("demo", ball);
     if (commentary) commentary.schedule(ball, hub);
+    settleAndBroadcast(ball);
     res.json({ ball });
   });
 
@@ -190,15 +214,46 @@ function createApp({ liveDb, matchStore, history, commentary, provider }) {
     res.json(recapSince(balls, since, matchStore.demoMatch.targetRuns, matchStore.demoMatch.players));
   });
 
-  // Later stages: predictions, chat, ask. Documented as not built.
-  app.post("/api/matches/:id/predictions", (_req, res) => {
-    res.status(501).json({ error: "Predictions are not built in this stage" });
+  app.post("/api/matches/:id/predictions", requireAuth, (req, res) => {
+    if (req.params.id !== "demo") return res.status(404).json({ error: "match not found" });
+    const innings = Number(req.body?.innings);
+    const over = Number(req.body?.over);
+    const bucket = String(req.body?.bucket || "");
+    const placed = predictions.place({ matchId: "demo", userId: req.user.id, innings, over, bucket });
+    if (placed.error) return res.status(placed.status).json({ error: placed.error });
+    res.json({ prediction: placed.prediction, open: predictions.open("demo") });
   });
-  app.get("/api/matches/:id/leaderboard", (_req, res) => {
-    res.status(501).json({ error: "Leaderboard is not built in this stage" });
+
+  app.get("/api/matches/:id/predictions", requireAuth, (req, res) => {
+    if (req.params.id !== "demo") return res.status(404).json({ error: "match not found" });
+    res.json({ open: predictions.open("demo"), picks: predictions.listUser("demo", req.user.id) });
   });
-  app.post("/api/matches/:id/chat", (_req, res) => {
-    res.status(501).json({ error: "Chat is not built in this stage" });
+
+  app.get("/api/matches/:id/leaderboard", (req, res) => {
+    if (req.params.id !== "demo") return res.status(404).json({ error: "match not found" });
+    res.json({ leaderboard: predictions.leaderboard("demo") });
+  });
+
+  app.get("/api/matches/:id/chat", (req, res) => {
+    if (req.params.id !== "demo") return res.status(404).json({ error: "match not found" });
+    res.json({ messages: chat.list("demo") });
+  });
+
+  app.post("/api/matches/:id/chat", requireAuth, async (req, res) => {
+    if (req.params.id !== "demo") return res.status(404).json({ error: "match not found" });
+    const now = Date.now();
+    const hits = (chatHits.get(req.user.id) || []).filter((time) => now - time < 10000);
+    if (hits.length >= 5) {
+      return res.status(429).json({ error: "You can send 5 messages every 10 seconds. Try again shortly." });
+    }
+    const text = String(req.body?.text || "").trim();
+    const verdict = await moderateMessage(text, provider);
+    if (!verdict.ok) return res.status(422).json({ error: verdict.reason });
+    hits.push(now);
+    chatHits.set(req.user.id, hits);
+    const message = chat.add("demo", req.user, text);
+    hub.broadcastMatchEvent("demo", { type: "chat", matchId: "demo", message });
+    res.status(201).json({ message });
   });
   const askHits = new Map();
   app.post("/api/matches/:id/ask", async (req, res) => {
@@ -278,7 +333,7 @@ function createApp({ liveDb, matchStore, history, commentary, provider }) {
     ws.on("error", () => hub.remove(client));
   });
 
-  return { app, server, hub, wss, pitchTags };
+  return { app, server, hub, wss, pitchTags, predictions, settleAndBroadcast };
 }
 
 module.exports = { createApp };

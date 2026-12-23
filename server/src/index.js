@@ -16,7 +16,7 @@ function start() {
   const provider = createProvider();
   const commentary = createCommentary({ liveDb, history, matchStore, provider });
   commentary.prewarm();
-  const { server, hub } = createApp({ liveDb, matchStore, history, commentary, provider });
+  const { server, hub, settleAndBroadcast } = createApp({ liveDb, matchStore, history, commentary, provider });
 
   let timer = null;
   if (config.simulatorEnabled) {
@@ -24,6 +24,7 @@ function start() {
       const ball = matchStore.emitNextBall("demo");
       hub.broadcastBall("demo", ball);
       commentary.schedule(ball, hub);
+      settleAndBroadcast(ball);
     }, config.simulatorIntervalMs);
   }
 

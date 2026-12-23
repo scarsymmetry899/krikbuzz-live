@@ -35,6 +35,13 @@ function createHub() {
     }
   }
 
+  function broadcastMatchEvent(matchId, message) {
+    for (const client of clients) {
+      if (client.matchId !== matchId) continue;
+      send(client, message);
+    }
+  }
+
   function broadcastPitchTag(matchId, message) {
     for (const client of clients) {
       if (client.matchId !== matchId) continue;
@@ -99,7 +106,7 @@ function createHub() {
     sendNext(0);
   }
 
-  return { add, remove, send, broadcastBall, broadcastCommentary, broadcastPitchTag, replayThenLive, clients };
+  return { add, remove, send, broadcastBall, broadcastCommentary, broadcastPitchTag, broadcastMatchEvent, replayThenLive, clients };
 }
 
 module.exports = { createHub };

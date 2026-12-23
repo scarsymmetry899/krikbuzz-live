@@ -35,6 +35,29 @@ function openLiveDb() {
       loop_number INTEGER NOT NULL,
       oldest_seq INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS predictions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      match_id TEXT NOT NULL,
+      user_id INTEGER NOT NULL,
+      loop_number INTEGER NOT NULL,
+      innings INTEGER NOT NULL,
+      over_no INTEGER NOT NULL,
+      bucket TEXT NOT NULL,
+      points INTEGER,
+      result TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE (match_id, user_id, loop_number, innings, over_no)
+    );
+    CREATE TABLE IF NOT EXISTS chat_messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      match_id TEXT NOT NULL,
+      user_id INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      text TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_chat_match_id ON chat_messages (match_id, id);
     CREATE TABLE IF NOT EXISTS ball_pitch_tags (
       match_id TEXT NOT NULL,
       delivery_index INTEGER NOT NULL,
