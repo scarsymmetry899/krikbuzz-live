@@ -956,6 +956,17 @@ button { cursor: pointer; }
 .pitch-map-zones { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .pitch-map-actions { display: flex; gap: 8px; margin-top: 8px; }
 .pitch-map-actions .login-submit { flex: 1; }
+.leaderboard-list { margin-top: 12px; font-size: 13.5px; }
+.leaderboard-list ol { margin: 8px 0 0; padding-left: 18px; }
+.chat-list {
+  max-height: 240px;
+  overflow-y: auto;
+  background: var(--sightscreen);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+.chat-line { margin: 0 0 8px; font-size: 14px; }
 
 @media (min-width: 900px) {
   .glossary-backdrop { align-items: center; }

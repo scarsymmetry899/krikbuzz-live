@@ -289,6 +289,8 @@ function MatchCentre({ user, onLogout }) {
   const [catchNote, setCatchNote] = useState("");
   const [moment, setMoment] = useState(null);
   const [phaseNote, setPhaseNote] = useState("");
+  const [liveTick, setLiveTick] = useState(0);
+  const [chatEvent, setChatEvent] = useState(null);
   const momentTimerRef = useRef(null);
   const phaseRef = useRef(null);
   const targetRunsRef = useRef(156);
@@ -470,6 +472,10 @@ function MatchCentre({ user, onLogout }) {
           if (!catchingRef.current && listenOnRef.current) {
             speakerRef.current.enqueueLatest(msg.text);
           }
+        }
+        if (msg.type === "prediction_settled" || msg.type === "chat") {
+          setLiveTick((value) => value + 1);
+          if (msg.type === "chat") setChatEvent(msg.message);
         }
         if (msg.type === "pitch_tag") {
           setPitchTags((prev) => {
@@ -764,6 +770,8 @@ function MatchCentre({ user, onLogout }) {
           setCuesOn={setCuesOn}
           speechState={speechState}
           speaker={speakerRef.current}
+          liveTick={liveTick}
+          chatEvent={chatEvent}
         />
       ) : null}
       {adminOpen ? (
@@ -1048,6 +1056,8 @@ function FeatureSheet({
   setCuesOn,
   speechState,
   speaker,
+  liveTick,
+  chatEvent,
 }) {
   const titles = {
     mic: ["Stump mic", "Listen to replay commentary"],
@@ -1098,8 +1108,8 @@ function FeatureSheet({
           />
         ) : null}
         {panel === "umpire" ? <AskBody listenOn={listenOn} speaker={speaker} /> : null}
-        {panel === "predict" ? <PredictBody /> : null}
-        {panel === "stands" ? <ChatBody /> : null}
+        {panel === "predict" ? <PredictBody liveTick={liveTick} /> : null}
+        {panel === "stands" ? <ChatBody liveTick={liveTick} chatEvent={chatEvent} /> : null}
       </div>
     </div>
   );
@@ -1307,42 +1317,164 @@ function AskBody({ listenOn, speaker }) {
   );
 }
 
-function PredictBody() {
-  const [pick, setPick] = useState("");
+function PredictBody({ liveTick }) {
+  const [open, setOpen] = useState(null);
+  const [picks, setPicks] = useState([]);
+  const [board, setBoard] = useState([]);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const current = picks.find((pick) => open && pick.loopNumber === open.loopNumber && pick.innings === open.innings && pick.over === open.over);
+
+  async function refresh() {
+    try {
+      const mine = await api("/api/matches/demo/predictions");
+      const table = await api("/api/matches/demo/leaderboard");
+      setOpen(mine.open);
+      setPicks(mine.picks || []);
+      setBoard(table.leaderboard || []);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  useEffect(() => {
+    refresh();
+  }, [liveTick]);
+
+  async function choose(bucket) {
+    if (!open) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api("/api/matches/demo/predictions", {
+        method: "POST",
+        body: JSON.stringify({ innings: open.innings, over: open.over, bucket }),
+      });
+      await refresh();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <>
+      <p className="predict-rules">
+        {open ? `Open for innings ${open.innings}, over ${open.over}.` : "No over is open for a prediction."} Locks at over start · <strong>10 points</strong> exact, <strong>3 points</strong> next bucket.
+      </p>
       <div className="predict-buckets" role="radiogroup" aria-label="Predicted runs">
         {[
-          ["0–5", "Tight over"],
-          ["6–10", "Middle"],
-          ["11+", "Big over"],
-        ].map(([range, label]) => (
-          <button key={range} className={`bucket-btn${pick === range ? " is-picked" : ""}`} type="button" onClick={() => setPick(range)}>
+          ["0-5", "0–5", "Tight over"],
+          ["6-10", "6–10", "Middle"],
+          ["11+", "11+", "Big over"],
+        ].map(([bucket, range, label]) => (
+          <button
+            key={bucket}
+            className={`bucket-btn${current?.bucket === bucket ? " is-picked" : ""}`}
+            type="button"
+            disabled={!open || busy}
+            onClick={() => choose(bucket)}
+          >
             <span className="bucket-range">{range}</span>
-            <span className="bucket-lbl">{pick === range ? "Picked" : label}</span>
+            <span className="bucket-lbl">{current?.bucket === bucket ? "Picked" : label}</span>
           </button>
         ))}
       </div>
-      <div className="predict-rules">
-        Locks at over start · <strong>10 points</strong> exact, <strong>3 points</strong> next bucket.
-      </div>
-      <div>
-        Leaderboard <span className="example-badge">Example</span>
+      {current ? (
+        <p className="predict-rules">
+          Your pick: {current.bucket}
+          {current.points == null ? " · waiting for the over to finish" : ` · ${current.points} points (${current.result})`}
+        </p>
+      ) : null}
+      {error ? (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <div className="leaderboard-list">
+        <strong>Leaderboard</strong>
+        {board.length ? (
+          <ol>
+            {board.map((row) => (
+              <li key={row.userId}>
+                {row.name}: {row.points} points · {row.exactHits} exact · {row.adjacentHits} adjacent
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p>No settled predictions yet.</p>
+        )}
       </div>
     </>
   );
 }
 
-function ChatBody() {
+function ChatBody({ liveTick, chatEvent }) {
   const [text, setText] = useState("");
+  const [messages, setMessages] = useState([]);
+  const [error, setError] = useState("");
+  const listRef = useRef(null);
+
+  async function refresh() {
+    const body = await api("/api/matches/demo/chat");
+    setMessages(body.messages || []);
+  }
+
+  useEffect(() => {
+    refresh().catch((err) => setError(err.message));
+  }, [liveTick]);
+
+  useEffect(() => {
+    if (!chatEvent) return;
+    setMessages((prev) => (prev.some((row) => row.id === chatEvent.id) ? prev : [...prev, chatEvent]));
+  }, [chatEvent]);
+
+  useEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
+  }, [messages]);
+
+  async function send() {
+    const next = text.trim();
+    if (!next) return;
+    setError("");
+    try {
+      await api("/api/matches/demo/chat", { method: "POST", body: JSON.stringify({ text: next }) });
+      setText("");
+      await refresh();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
   return (
     <>
-      <div className="sheet-sub">
-        Fan chat <span className="example-badge">Example</span>
+      <div className="chat-list" ref={listRef} aria-live="polite">
+        {messages.length ? (
+          messages.map((message) => (
+            <p className="chat-line" key={message.id}>
+              <strong>{message.name}</strong> {message.text}
+            </p>
+          ))
+        ) : (
+          <p className="sheet-sub">No messages yet.</p>
+        )}
       </div>
+      {error ? (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      ) : null}
       <div className="umpire-input-row">
-        <input className="umpire-text-input" value={text} onChange={(e) => setText(e.target.value)} placeholder="Say something to the stands…" aria-label="Chat message" />
-        <button className="umpire-send-btn" type="button">
+        <input
+          className="umpire-text-input"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(event) => event.key === "Enter" && send()}
+          placeholder="Say something to the stands…"
+          aria-label="Chat message"
+        />
+        <button className="umpire-send-btn" type="button" onClick={send}>
           Send
         </button>
       </div>

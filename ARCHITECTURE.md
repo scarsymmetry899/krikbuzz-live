@@ -1,6 +1,6 @@
 # Architecture
 
-Krikbuzz Live stage 1 is one Node.js process. It serves the JSON API, the WebSocket hub, the replay simulator, and the built React client. A solo developer can follow a request from `server/src/index.js` without a second service.
+Krikbuzz Live is one Node.js process. It serves the JSON API, the WebSocket hub, the replay simulator, and the built React client. A solo developer can follow a request from `server/src/index.js` without a second service.
 
 ## Diagram
 
@@ -45,6 +45,17 @@ Postgres or Mongo would also work. They add a second moving part that a free hos
 **match_runtime**
 - `match_id`, `last_seq`, `next_delivery_index`, `loop_number`, `oldest_seq`
 - Survives process restart, so `seq` keeps increasing
+
+**predictions**
+- One row per user, match, loop, innings, and over
+- `bucket` is `0-5`, `6-10`, or `11+`
+- `points` and `result` stay empty until the over is settled
+
+**chat_messages**
+- Approved messages only: `match_id`, `user_id`, `name`, `text`, `created_at`
+
+**ball_pitch_tags**
+- Hand tags keyed by `match_id` and `delivery_index`
 
 ### Bundled history (`data/history.sqlite`)
 
@@ -132,7 +143,7 @@ An endless loop would otherwise grow forever. After each insert the store delete
 - Extra JSON fields are allowed so the UI can render score and history from the ball message. The required `type` and `seq` fields stay present.
 - Public read of the demo match keeps contract checks simple. Writes that change the match stay admin-only.
 - Similar chases use IPL only, because adding associate T20Is pulls the target distribution down.
-- Predictions and chat return 501. Commentary, Ask, recap and pitch tags are live.
+- Predictions, chat, commentary, Ask, recap and pitch tags are live.
 
 ## Commentary
 
@@ -143,6 +154,14 @@ Code writes the finished commentary line first, including the opening clause tha
 Only a validated AI line is cached, keyed by delivery index and facts version. A fallback line is shown immediately and is not cached, so a later loop can try the AI again within the rate limit. A background prewarm fills the cache before those balls are bowled. `npm run seed:commentary` writes `data/commentary_seed.json` when a key is available. The seed file contains lines only, never the key.
 
 Ask parses the player or team and the metric in code, then answers from balls already bowled. If the question is ambiguous or not understood, it asks which player or says what it can answer.
+
+## Predictions
+
+`over` in the API is 1 to 20. A pick is accepted only before the first ball of that over in the current loop. When the over reaches six legal balls, or the innings ends, the server counts team runs, maps them to a bucket, and writes 10, 3, or 0. It then broadcasts `{ "type": "prediction_settled" }`.
+
+## Chat
+
+`POST /api/matches/:id/chat` needs a login. Each user may send 5 messages in 10 seconds. A local filter blocks empty text, links, spam, and a fixed list of abusive words. If `GEMINI_API_KEY` is set, Gemini may also reject a message. A rejected message returns 422 and is not stored or broadcast. Approved messages are stored and sent as `{ "type": "chat" }`.
 
 ## Match screen
 

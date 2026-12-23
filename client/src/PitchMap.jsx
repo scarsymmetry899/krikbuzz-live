@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api.js";
 import { formatBallLabel } from "./overLabel.js";
 import {
@@ -73,8 +73,11 @@ export default function AdminPitchMap({ feed, tagsByIndex, onClose, onSaved }) {
   );
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const panelRef = useRef(null);
 
   useEffect(() => {
+    const focusable = panelRef.current?.querySelector("button, select, input");
+    focusable?.focus();
     function onKey(event) {
       if (event.key === "Escape") onClose();
     }
@@ -150,7 +153,7 @@ export default function AdminPitchMap({ feed, tagsByIndex, onClose, onSaved }) {
 
   return (
     <div className="sheet-backdrop" role="dialog" aria-modal="true" aria-label="Admin pitch map" onClick={(event) => event.target === event.currentTarget && onClose()}>
-      <div className="sheet-panel pitch-map-panel">
+      <div className="sheet-panel pitch-map-panel" ref={panelRef} tabIndex={-1}>
         <div className="sheet-head">
           <div>
             <h2 className="sheet-title">Pitch map</h2>
