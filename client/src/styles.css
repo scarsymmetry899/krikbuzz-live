@@ -103,6 +103,15 @@ button { cursor: pointer; }
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
+}
+.phase-note {
+  background: var(--surface-tint);
+  color: var(--outfield-deep);
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 700;
+  border-bottom: 1px solid var(--hairline);
 }
 .topbar-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .conn-pill {
@@ -712,6 +721,10 @@ button { cursor: pointer; }
   .moment-ball-six, .moment-ball-four { animation: none !important; }
 }
 
+@media (max-width: 420px) {
+  .brand-sub { display: none; }
+}
+
 @media (max-width: 350px) {
   .turf-hero { padding: 8px 10px 10px; }
   .score-plate { min-width: 24px; height: 34px; font-size: 26px; padding: 0 4px; }
@@ -720,7 +733,8 @@ button { cursor: pointer; }
   .commentary-event-line { font-size: 17px; }
   .commentary-body { font-size: 15px; }
   .momentum-bars { height: 88px; }
-  .brand-sub { font-size: 10.5px; }
+  .brand-sub { display: none; }
+  .brand span { font-size: 13px; }
   .moment-art { height: 40vh; }
 }
 
@@ -850,4 +864,100 @@ button { cursor: pointer; }
   .moment-event-line { font-size: 28px; }
   .moment-commentary { font-size: 20px; max-width: 620px; }
   .moment-six .moment-art-svg, .moment-four .moment-art-svg { max-height: 100%; }
+}
+
+.pitch-note { margin: 8px 0 0; font-size: 13px; font-weight: 700; color: var(--ink-muted); }
+.horiz-pitch-frame, .vert-pitch-frame, .pitch-mat { position: relative; }
+.pitch-dots { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.pitch-dot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 50%;
+  background: var(--outfield-deep);
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px rgba(13, 32, 51, 0.25);
+}
+.pitch-dot.is-latest { background: var(--bail-red); width: 12px; height: 12px; margin: -6px 0 0 -6px; }
+
+.catchup-balls { margin: 8px 0 0; padding-left: 18px; font-weight: 600; }
+.catchup-listen, .catchup-dismiss {
+  margin: 8px 8px 0 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 0;
+  font-size: 13px;
+  font-weight: 800;
+}
+.catchup-listen { background: #fff; color: var(--outfield-deep); }
+.catchup-dismiss { background: transparent; color: #fff; border: 1.5px solid rgba(255,255,255,0.45); }
+
+.glossary-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(8, 25, 19, 0.55);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.glossary-sheet {
+  width: min(560px, 100%);
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 14px 14px 0 0;
+  border-top: 4px solid var(--outfield);
+  padding: 16px 16px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.glossary-kicker { font-size: 11px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-muted); }
+.glossary-title { font-size: 20px; font-weight: 900; }
+.glossary-meaning { margin: 0 0 8px; font-size: 15px; line-height: 1.45; font-weight: 600; }
+
+.voice-fallback, .listen-indicator { font-size: 13px; font-weight: 700; color: var(--ink-muted); }
+.listen-indicator { color: var(--outfield-deep); }
+.umpire-mic-btn.is-listening { outline: 3px solid var(--rope-yellow); }
+.recap-read-btn { margin-top: 12px; }
+.toggle-row + .toggle-row { margin-top: 8px; }
+
+.pitch-map-label { display: block; font-size: 12px; font-weight: 800; margin-bottom: 6px; }
+.pitch-map-select, .pitch-map-zones select {
+  width: 100%;
+  min-height: 44px;
+  margin-bottom: 10px;
+  border-radius: 8px;
+  border: 1.5px solid var(--hairline-strong);
+  padding: 0 10px;
+  font: inherit;
+}
+.pitch-map-balls { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.pitch-mat {
+  height: 280px;
+  border-radius: 10px;
+  background: #dec792;
+  border: 2px solid #c7aa6b;
+  cursor: crosshair;
+  overflow: hidden;
+}
+.pitch-mat-end {
+  position: absolute;
+  left: 10px;
+  top: 8px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #5c4a28;
+}
+.pitch-mat-end.is-striker { top: auto; bottom: 8px; }
+.pitch-map-note { font-size: 13px; font-weight: 700; }
+.pitch-map-zones { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pitch-map-actions { display: flex; gap: 8px; margin-top: 8px; }
+.pitch-map-actions .login-submit { flex: 1; }
+
+@media (min-width: 900px) {
+  .glossary-backdrop { align-items: center; }
+  .glossary-sheet { border-radius: 12px; border-top-width: 4px; }
 }

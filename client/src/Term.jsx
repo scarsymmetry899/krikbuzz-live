@@ -1,24 +1,22 @@
-import { useId, useState } from "react";
-
-const MEANINGS = {
-  Powerplay: "The first six overs, when only two fielders may stand outside the inner circle.",
-  "Middle overs": "Overs 7 to 15.",
-  "Death overs": "The last five overs.",
-  Maiden: "An over from which the bowler conceded no runs.",
-  "Not out": "The batter is still in.",
-  Spell: "The overs one bowler has bowled in this innings.",
-  Partnership: "Runs scored while these two batters have been in together.",
-  Extras: "Runs not scored off the bat: wides, no-balls, byes and leg byes.",
-  "At the crease": "The two batters currently in.",
-  "The chase": "The second innings, batting towards the target.",
-  "Fall of wickets": "The score when each wicket fell.",
-};
+import { useEffect, useId, useState } from "react";
+import { GLOSSARY } from "./glossary.js";
 
 export default function Term({ name }) {
   const [open, setOpen] = useState(false);
   const id = useId();
-  const meaning = MEANINGS[name];
+  const meaning = GLOSSARY[name];
+
+  useEffect(() => {
+    if (!open) return undefined;
+    function onKey(event) {
+      if (event.key === "Escape") setOpen(false);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
   if (!meaning) return <span>{name}</span>;
+
   return (
     <span className="term">
       <button
@@ -26,14 +24,30 @@ export default function Term({ name }) {
         className="term-link"
         aria-expanded={open}
         aria-controls={id}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => setOpen(true)}
       >
         {name}
       </button>
       {open ? (
-        <span className="term-meaning" id={id}>
-          {meaning}
-        </span>
+        <div className="glossary-backdrop" onClick={() => setOpen(false)}>
+          <div
+            className="glossary-sheet"
+            id={id}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={`${id}-title`}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="glossary-kicker">Cricket term</div>
+            <strong className="glossary-title" id={`${id}-title`}>
+              {name}
+            </strong>
+            <p className="glossary-meaning">{meaning}</p>
+            <button className="sheet-close" type="button" onClick={() => setOpen(false)}>
+              Close
+            </button>
+          </div>
+        </div>
       ) : null}
     </span>
   );

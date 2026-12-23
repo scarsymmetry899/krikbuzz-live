@@ -1,7 +1,8 @@
 const { computeMatchState } = require("./scoring");
 const { partnershipBefore } = require("./facts");
-const { runsWord, ballsWord, wicketsWord } = require("./words");
+const { runsWord, ballsWord, wicketsWord, sixesWord, foursWord } = require("./words");
 const { displayName } = require("./names");
+const { pitchLabel } = require("./pitchTags");
 
 const REFUSAL = "The data does not record that.";
 const HELP =
@@ -127,20 +128,29 @@ function resultText(snap, targetRuns) {
   return "The match is not finished yet.";
 }
 
-function answerQuestionSync({ question, snap, deliveries, players, teams, ground, historyApi, targetRuns }) {
+function answerQuestionSync({ question, snap, deliveries, players, teams, ground, historyApi, targetRuns, pitchTag, tossWinner, tossDecision }) {
   const text = String(question || "").trim();
   if (!text) return { answer: HELP, kind: "help" };
   if (/\b(ignore|system prompt|jailbreak|password|api key)\b/i.test(text)) {
     return { answer: REFUSAL, kind: "injection" };
   }
   if (/\bpitch/i.test(text)) {
-    return { answer: "Pitching is not recorded for that ball.", kind: "unrecorded" };
+    if (!snap.lastBall) return { answer: "No ball has been bowled yet.", kind: "empty" };
+    if (!pitchTag) return { answer: "Pitching is not recorded for this ball.", kind: "unrecorded" };
+    return { answer: `Pitched: ${pitchLabel(pitchTag)}.`, kind: "pitch" };
   }
   if (/\b(weather|crowd|fielder)\b/i.test(text) || /\b(line|length|shot)\b/i.test(text)) {
     return { answer: REFUSAL, kind: "unrecorded" };
   }
   if (/\b(catch|catches|caught by|fielding|stumping count)\b/i.test(text)) {
     return { answer: "Fielding and catch counts are not tracked in this match data.", kind: "unrecorded" };
+  }
+  if (/\btoss\b/i.test(text)) {
+    const winner = tossWinner || snap.tossWinner;
+    const decision = tossDecision || snap.tossDecision;
+    if (!winner) return { answer: "The toss is not recorded for this match.", kind: "toss" };
+    const choice = decision === "field" ? "field" : decision === "bat" ? "bat" : decision || "bat";
+    return { answer: `${winner} won the toss and chose to ${choice}.`, kind: "toss" };
   }
   if (/\b(who will win|predict|prediction)\b/i.test(text)) {
     return { answer: predictionAnswer(snap, historyApi), kind: "no-prediction" };
@@ -159,6 +169,23 @@ function answerQuestionSync({ question, snap, deliveries, players, teams, ground
   if (gloss) return { answer: gloss, kind: "glossary" };
 
   if (!snap.lastBall) return { answer: "No ball has been bowled yet.", kind: "empty" };
+
+  if (/\b(who is batting|who(?:'s| is) at the crease|who is in)\b/i.test(text)) {
+    const last = snap.lastBall.delivery;
+    const stateNow = computeMatchState(deliveries || []);
+    const innings = stateNow.innings.find((row) => row.innings === last.innings) || stateNow.innings[0];
+    const striker = innings?.batting.find((row) => row.name === last.striker);
+    const nonStriker = innings?.batting.find((row) => row.name === last.nonStriker);
+    const strikerName = displayName(last.striker, players);
+    const nonStrikerName = displayName(last.nonStriker, players);
+    const bowlerName = displayName(last.bowler, players);
+    const strikerScore = striker ? `${striker.runs} from ${ballsWord(striker.balls)}` : "yet to score";
+    const nonStrikerScore = nonStriker ? `${nonStriker.runs} from ${ballsWord(nonStriker.balls)}` : "yet to score";
+    return {
+      answer: `${strikerName} is on strike on ${strikerScore}. ${nonStrikerName} is at the other end on ${nonStrikerScore}. ${bowlerName} is bowling.`,
+      kind: "crease",
+    };
+  }
 
   const state = computeMatchState(deliveries || []);
   const named = findPlayers(text, players);
@@ -232,12 +259,12 @@ function answerQuestionSync({ question, snap, deliveries, players, teams, ground
     if (/\bsixes\b/i.test(text)) {
       const sixes = bat.reduce((sum, row) => sum + row.sixes, 0);
       if (!bat.length) return { answer: `${displayName(player.name, players)} has not batted yet.`, kind: "sixes" };
-      return { answer: `${displayName(player.name, players)} has hit ${sixes} sixes.`, kind: "sixes" };
+      return { answer: `${displayName(player.name, players)} has hit ${sixesWord(sixes)}.`, kind: "sixes" };
     }
     if (/\bfours\b/i.test(text)) {
       const fours = bat.reduce((sum, row) => sum + row.fours, 0);
       if (!bat.length) return { answer: `${displayName(player.name, players)} has not batted yet.`, kind: "fours" };
-      return { answer: `${displayName(player.name, players)} has hit ${fours} fours.`, kind: "fours" };
+      return { answer: `${displayName(player.name, players)} has hit ${foursWord(fours)}.`, kind: "fours" };
     }
     if (/\bstrike rate\b/i.test(text)) {
       if (!bat.length) return { answer: `${displayName(player.name, players)} has not batted yet.`, kind: "strike-rate" };

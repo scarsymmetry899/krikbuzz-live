@@ -294,7 +294,17 @@ function createCommentary({ liveDb, history, matchStore, provider }) {
     loadSeed();
     if (!provider || provider.name === "none") return Promise.resolve();
     queue = queue.then(async () => {
-      for (let index = 0; index < demo.deliveries.length; index += 1) {
+      const snap = matchStore.snapshot("demo");
+      const total = demo.deliveries.length;
+      const upcoming = snap.nextDeliveryIndex >= total ? 0 : snap.nextDeliveryIndex;
+      const current = snap.lastBall ? snap.lastBall.deliveryIndex : null;
+      const order = [];
+      if (current != null) order.push(current);
+      for (let step = 0; step < total; step += 1) {
+        const index = (upcoming + step) % total;
+        if (!order.includes(index)) order.push(index);
+      }
+      for (const index of order) {
         const cached = readCache.get(index, FACTS_VERSION);
         if (cached && cached.source === "ai") continue;
         await wordIndex(index);

@@ -8,10 +8,12 @@ const { hashPassword, verifyPassword, signToken, readToken, publicUser } = requi
 const { createHub } = require("./hub");
 const { answerQuestion } = require("./ask");
 const { recapSince } = require("./recap");
+const { createPitchTagStore, validateTag } = require("./pitchTags");
 
 function createApp({ liveDb, matchStore, history, commentary, provider }) {
   const app = express();
   const hub = createHub();
+  const pitchTags = createPitchTagStore(liveDb);
   app.use(express.json({ limit: "32kb" }));
 
   const findUserByEmail = liveDb.prepare("SELECT * FROM users WHERE email = ?");
@@ -117,7 +119,11 @@ function createApp({ liveDb, matchStore, history, commentary, provider }) {
     if (!Number.isFinite(since) || since < 0) {
       return res.status(400).json({ error: "since must be a non-negative integer" });
     }
-    const balls = matchStore.listBallsSince("demo", since).map((ball) => (commentary ? commentary.attach(ball) : ball));
+    const balls = matchStore.listBallsSince("demo", since).map((ball) => {
+      const withCommentary = commentary ? commentary.attach(ball) : ball;
+      const tag = pitchTags.get("demo", ball.deliveryIndex);
+      return tag ? { ...withCommentary, pitchTag: tag } : withCommentary;
+    });
     const snap = matchStore.snapshot("demo");
     res.json({
       balls,
@@ -141,6 +147,37 @@ function createApp({ liveDb, matchStore, history, commentary, provider }) {
     hub.broadcastBall("demo", ball);
     if (commentary) commentary.schedule(ball, hub);
     res.json({ ball });
+  });
+
+  app.get("/api/matches/:id/pitch-tags", requireAuth, (req, res) => {
+    if (req.params.id !== "demo") return res.status(404).json({ error: "match not found" });
+    res.json({ tags: pitchTags.list("demo") });
+  });
+
+  app.put("/api/matches/:id/pitch-tags/:deliveryIndex", requireAdmin, (req, res) => {
+    if (req.params.id !== "demo") return res.status(404).json({ error: "match not found" });
+    const deliveryIndex = Number(req.params.deliveryIndex);
+    const lastIndex = matchStore.demoMatch.deliveries.length - 1;
+    if (!Number.isInteger(deliveryIndex) || deliveryIndex < 0 || deliveryIndex > lastIndex) {
+      return res.status(400).json({ error: "deliveryIndex must be a stored delivery" });
+    }
+    const parsed = validateTag(req.body || {});
+    if (parsed.error) return res.status(400).json({ error: parsed.error });
+    const tag = pitchTags.save("demo", deliveryIndex, parsed, req.user.id);
+    hub.broadcastPitchTag("demo", { type: "pitch_tag", matchId: "demo", deliveryIndex, tag });
+    res.json({ tag });
+  });
+
+  app.delete("/api/matches/:id/pitch-tags/:deliveryIndex", requireAdmin, (req, res) => {
+    if (req.params.id !== "demo") return res.status(404).json({ error: "match not found" });
+    const deliveryIndex = Number(req.params.deliveryIndex);
+    const lastIndex = matchStore.demoMatch.deliveries.length - 1;
+    if (!Number.isInteger(deliveryIndex) || deliveryIndex < 0 || deliveryIndex > lastIndex) {
+      return res.status(400).json({ error: "deliveryIndex must be a stored delivery" });
+    }
+    pitchTags.clear("demo", deliveryIndex);
+    hub.broadcastPitchTag("demo", { type: "pitch_tag", matchId: "demo", deliveryIndex, tag: null });
+    res.json({ cleared: true, deliveryIndex });
   });
 
   app.get("/api/matches/:id/recap", (req, res) => {
@@ -182,6 +219,7 @@ function createApp({ liveDb, matchStore, history, commentary, provider }) {
       const deliveries = snap.lastBall
         ? matchStore.loopDeliveriesUntil("demo", snap.lastBall.loopNumber, snap.lastBall.seq).map((ball) => ball.delivery)
         : [];
+      const lastIndex = snap.lastBall?.deliveryIndex;
       const result = await answerQuestion({
         question,
         snap,
@@ -194,9 +232,16 @@ function createApp({ liveDb, matchStore, history, commentary, provider }) {
         ground: matchStore.demoMatch.ground,
         historyApi: history,
         targetRuns: matchStore.demoMatch.targetRuns,
+        tossWinner: matchStore.demoMatch.tossWinner,
+        tossDecision: matchStore.demoMatch.tossDecision,
+        pitchTag: lastIndex == null ? null : pitchTags.get("demo", lastIndex),
       });
       res.json({ answer: result.answer, suggestions: result.suggestions || [] });
     });
+  });
+
+  app.use("/api", (_req, res) => {
+    res.status(404).json({ error: "Not found" });
   });
 
   const clientDist = path.resolve(__dirname, "../../client/dist");
@@ -233,7 +278,7 @@ function createApp({ liveDb, matchStore, history, commentary, provider }) {
     ws.on("error", () => hub.remove(client));
   });
 
-  return { app, server, hub, wss };
+  return { app, server, hub, wss, pitchTags };
 }
 
 module.exports = { createApp };

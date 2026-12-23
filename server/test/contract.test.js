@@ -99,6 +99,13 @@ describe("contract", () => {
     assert.deepEqual(afterLast.body.balls, []);
   });
 
+  it("returns JSON 404 for an unknown API path", async () => {
+    const missing = await json("/api/does-not-exist");
+    assert.equal(missing.res.status, 404);
+    assert.equal(missing.res.headers.get("content-type").includes("application/json"), true);
+    assert.deepEqual(missing.body, { error: "Not found" });
+  });
+
   it("rejects simulate for a fan and allows an admin", async () => {
     const fanLogin = await json("/api/auth/login", {
       method: "POST",

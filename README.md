@@ -23,6 +23,8 @@ The bundled tables were built from Tigzig's ODC-BY copy of Cricsheet. Tigzig is 
 - Server commentary for every ball. The ball is broadcast first. A separate WebSocket message `{ "type": "commentary", "seq", "text", "source" }` follows. `GET /api/matches/:id/balls` adds a `commentary` field when the line is stored.
 - `POST /api/matches/:id/ask` `{ "question" }` → `{ "answer" }`.
 - `GET /api/matches/:id/recap?since=<seq>` returns a short "While you were away" text.
+- `GET /api/matches/:id/pitch-tags` needs a login and returns hand-tagged deliveries.
+- `PUT` and `DELETE /api/matches/:id/pitch-tags/:deliveryIndex` are admin only. A tag stores length, line, and `x`/`y` from 0 to 1. Fans see a pitch note and dot only when a tag exists.
 
 ## What is not built yet
 
@@ -30,11 +32,7 @@ These are planned and have no fake buttons:
 
 - Predictions and leaderboard (M4)
 - Fan chat and moderation (M5)
-- Follow by sound, voice Ask, catch-up recap audio
-- Pitch map tagging
-- Cricket terms explained in context
-
-The contract paths for predictions, leaderboard and chat exist and return HTTP 501 with a clear "not built" error. Ask is built on the server. The V3 match screen shows the commentary line when the server sends one.
+The contract paths for predictions, leaderboard and chat exist and return HTTP 501 with a clear "not built" error. The V3 match screen shows live commentary, Ask, catch-up recap, spoken follow-along, voice Ask, cricket-term explanations, and admin pitch-map tags. Untagged balls stay marked as pitching not recorded.
 
 ## Setup
 
@@ -130,11 +128,11 @@ Do not treat a sleeping free PaaS as "always up". See `ARCHITECTURE.md` for the 
 | M3 Realtime and reconnect | Built |
 | M4 Predictions | Not built |
 | M5 Chat | Not built |
-| M6 AI commentary and Ask | Built on the server. The V3 client shows the commentary line. |
+| M6 AI commentary and Ask | Built. The V3 client shows live commentary and Ask answers. |
 | M7 UI states and basics | Built for this stage |
 | History foundation | Built |
 | Design stage: pitch interface | Built |
-| Sound, voice, pitch map | Not built |
+| Sound, voice, terms, pitch map | Built. Pitch notes appear only for hand-tagged balls. |
 
 ## Commentary and Ask
 
@@ -146,7 +144,7 @@ Free-tier limits are not published as a fixed table. Google says limits depend o
 
 The real Gemini path was not tested here, because no API key was available. Tests use a fake provider. Never put a key in the repo, logs, or browser.
 
-Ask parses the player or team and the metric in code: runs, balls, fours, sixes, strike rate, wickets, economy, best bowler, top scorer, head to head, ground, phase, partnership, over, chase, and the result. It can also explain a small glossary of cricket terms. Weather, pitch, line, length, shot and fielding get "The data does not record that." An unclear question gets a short note of what Ask can answer.
+Ask parses the player or team and the metric in code: runs, balls, fours, sixes, strike rate, wickets, economy, best bowler, top scorer, head to head, ground, phase, partnership, over, chase, and the result. It can also explain a small glossary of cricket terms. "Where did the last ball pitch?" answers from a hand tag when one exists, and otherwise says pitching is not recorded for this ball. Weather, line, length, shot and fielding get "The data does not record that." An unclear question gets a short note of what Ask can answer.
 
 To generate a seed file of AI lines, set `GEMINI_API_KEY` and run `npm run seed:commentary`. That path has not been run here.
 
