@@ -1,0 +1,1295 @@
+{
+  "factsVersion": "4",
+  "lines": [
+    {
+      "deliveryIndex": 1,
+      "text": "No run for Sudharsan off Duffy. Sudharsan is 0 from 2 balls.",
+      "source": "ai",
+      "templateHash": "b70292b3ed425b88"
+    },
+    {
+      "deliveryIndex": 2,
+      "text": "Duffy to Sudharsan, four. Sudharsan is 4 from 3 balls.",
+      "source": "ai",
+      "templateHash": "218b9085d15ba9eb"
+    },
+    {
+      "deliveryIndex": 3,
+      "text": "Sudharsan takes four off Duffy. Sudharsan is 8 from 4 balls.",
+      "source": "ai",
+      "templateHash": "533e5fa2575b940d"
+    },
+    {
+      "deliveryIndex": 4,
+      "text": "Duffy to Sudharsan, wide. That over has 9 runs so far.",
+      "source": "ai",
+      "templateHash": "3e90f5170b77ff27"
+    },
+    {
+      "deliveryIndex": 6,
+      "text": "A single for Sudharsan off Duffy. 2 dots in this over.",
+      "source": "ai",
+      "templateHash": "82d52b086e1b66ac"
+    },
+    {
+      "deliveryIndex": 7,
+      "text": "Wide from Duffy to Gill. 2 dots in this over. Gill and Duffy have hardly met before today, only 9 balls.",
+      "source": "ai",
+      "templateHash": "5276ba484d692f1d"
+    },
+    {
+      "deliveryIndex": 8,
+      "text": "Duffy to Gill, 1 run. That ends the over with 13 runs, and Gujarat are 13 for 0.",
+      "source": "ai",
+      "templateHash": "e841263e03641ee7"
+    },
+    {
+      "deliveryIndex": 9,
+      "text": "No run for Gill off Kumar. Gill is 1 from 2 balls. Before today Gill had 80 from 79 balls against Kumar, about 1.0 a ball, and Kumar has dismissed him 6 times.",
+      "source": "ai",
+      "templateHash": "73205213c0fd1421"
+    },
+    {
+      "deliveryIndex": 10,
+      "text": "Gill does not score off Kumar. 2 dots in this over.",
+      "source": "ai",
+      "templateHash": "54e033e97b62a73b"
+    },
+    {
+      "deliveryIndex": 11,
+      "text": "Gill takes four off Kumar. Gill is 5 from 4 balls.",
+      "source": "ai",
+      "templateHash": "1e6e6f0262c0cbfd"
+    },
+    {
+      "deliveryIndex": 12,
+      "text": "Kumar to Gill, no run. That over has 4 runs so far.",
+      "source": "ai",
+      "templateHash": "66fd48a16bba3ec8"
+    },
+    {
+      "deliveryIndex": 13,
+      "text": "Gill takes 1 run off Kumar. Gill is 6 from 6 balls.",
+      "source": "ai",
+      "templateHash": "97cbbcc44ab73561"
+    },
+    {
+      "deliveryIndex": 14,
+      "text": "Sudharsan does not score off Kumar. That ends the over with 5 runs, and Gujarat are 18 for 0. Before today Sudharsan had 52 from 45 balls against Kumar, about 1.2 a ball, and Kumar has dismissed him once.",
+      "source": "ai",
+      "templateHash": "3538869c090781a8"
+    },
+    {
+      "deliveryIndex": 15,
+      "text": "Gill takes four off Hazlewood. Gill is 10 from 7 balls. Before today Gill had 55 from 39 balls against Hazlewood, about 1.4 a ball, and Hazlewood has dismissed him 2 times.",
+      "source": "ai",
+      "templateHash": "a7422cb5d931b8eb"
+    },
+    {
+      "deliveryIndex": 16,
+      "text": "Gill is out for 10 from 8 balls, caught off Hazlewood. That ends the stand at 22, and Gujarat are 22 for 1.",
+      "source": "ai",
+      "templateHash": "45cb68f527759136"
+    },
+    {
+      "deliveryIndex": 18,
+      "text": "Sudharsan does not score off Hazlewood. That over has 5 runs so far. Before today Sudharsan had 28 from 21 balls against Hazlewood, about 1.3 a ball, and Hazlewood has dismissed him 2 times.",
+      "source": "ai",
+      "templateHash": "53f62c863a01856c"
+    },
+    {
+      "deliveryIndex": 19,
+      "text": "Sudharsan gets a single off Hazlewood. The stand is 2 from 3 balls.",
+      "source": "ai",
+      "templateHash": "83c003f791a69f50"
+    },
+    {
+      "deliveryIndex": 20,
+      "text": "Hazlewood to Sindhu, no run. That ends the over with 6 runs, and Gujarat are 24 for 1.",
+      "source": "ai",
+      "templateHash": "15630a890414d485"
+    },
+    {
+      "deliveryIndex": 21,
+      "text": "Sudharsan takes 2 runs off Kumar. That over has 2 runs so far.",
+      "source": "ai",
+      "templateHash": "fca15f99629b935a"
+    },
+    {
+      "deliveryIndex": 22,
+      "text": "Sudharsan does not score off Kumar. One dot in this over.",
+      "source": "ai",
+      "templateHash": "7cde322677fcb382"
+    },
+    {
+      "deliveryIndex": 23,
+      "text": "Dot ball from Kumar to Sudharsan. The stand is 4 from 7 balls.",
+      "source": "ai",
+      "templateHash": "6b104310e46f0995"
+    },
+    {
+      "deliveryIndex": 24,
+      "text": "Sudharsan is out for 12 from 12 balls, caught off Kumar. That ends the stand at 4, and Gujarat are 26 for 2.",
+      "source": "ai",
+      "templateHash": "f63e18bdddf43577"
+    },
+    {
+      "deliveryIndex": 25,
+      "text": "No run for Buttler off Kumar. Buttler's first ball. Before today Buttler had 123 from 111 balls against Kumar, about 1.1 a ball, and Kumar has dismissed him 9 times.",
+      "source": "ai",
+      "templateHash": "62dbc21b9e1aa098"
+    },
+    {
+      "deliveryIndex": 26,
+      "text": "Kumar to Buttler, four. That ends the over with 6 runs, and Gujarat are 30 for 2.",
+      "source": "ai",
+      "templateHash": "9bda408c236dec80"
+    },
+    {
+      "deliveryIndex": 27,
+      "text": "Dot ball from Hazlewood to Sindhu. The stand is 4 from 3 balls.",
+      "source": "ai",
+      "templateHash": "146ddcb506be78bc"
+    },
+    {
+      "deliveryIndex": 29,
+      "text": "Sindhu takes four off Hazlewood. Sindhu is 9 from 5 balls.",
+      "source": "ai",
+      "templateHash": "14a281831795ad6e"
+    },
+    {
+      "deliveryIndex": 30,
+      "text": "A single for Sindhu off Hazlewood. One dot in this over.",
+      "source": "ai",
+      "templateHash": "b8a66fbae65768e6"
+    },
+    {
+      "deliveryIndex": 31,
+      "text": "Dot ball from Hazlewood to Buttler. The stand is 13 from 7 balls. Before today Buttler had 156 from 85 balls against Hazlewood, about 1.8 a ball, and Hazlewood has dismissed him 2 times.",
+      "source": "ai",
+      "templateHash": "07b6515309896e8c"
+    },
+    {
+      "deliveryIndex": 32,
+      "text": "Hazlewood to Buttler, no run. That ends the over with 9 runs, and Gujarat are 39 for 2.",
+      "source": "ai",
+      "templateHash": "eb21e90bc6b286c9"
+    },
+    {
+      "deliveryIndex": 33,
+      "text": "No run for Sindhu off Salam. Sindhu is 10 from 7 balls. Sindhu and Salam have hardly met before today, only 1 ball.",
+      "source": "ai",
+      "templateHash": "aa490ca4a047a402"
+    },
+    {
+      "deliveryIndex": 34,
+      "text": "Sindhu does not score off Salam. Sindhu is 10 from 8 balls.",
+      "source": "ai",
+      "templateHash": "096ccc17031f8561"
+    },
+    {
+      "deliveryIndex": 35,
+      "text": "Sindhu gets a single off Salam. The stand is 14 from 11 balls.",
+      "source": "ai",
+      "templateHash": "e748049ee6df014f"
+    },
+    {
+      "deliveryIndex": 36,
+      "text": "Salam to Buttler, 1 run. That over has 2 runs so far. Before today Buttler had 27 from 12 balls against Salam, about 2.3 a ball, and Salam has not dismissed him.",
+      "source": "ai",
+      "templateHash": "4b434df87e815785"
+    },
+    {
+      "deliveryIndex": 37,
+      "text": "Sindhu takes four off Salam. Sindhu is 15 from 10 balls.",
+      "source": "ai",
+      "templateHash": "ce402b59ef190098"
+    },
+    {
+      "deliveryIndex": 39,
+      "text": "Buttler gets a single off Pandya. That over has 1 run so far. Before today Buttler had 64 from 39 balls against Pandya, about 1.6 a ball, and Pandya has not dismissed him.",
+      "source": "ai",
+      "templateHash": "e607afee38128656"
+    },
+    {
+      "deliveryIndex": 41,
+      "text": "Buttler takes 1 run off Pandya. The stand is 22 from 17 balls.",
+      "source": "ai",
+      "templateHash": "f6789100157bd874"
+    },
+    {
+      "deliveryIndex": 42,
+      "text": "A single for Sindhu off Pandya. That over has 4 runs so far.",
+      "source": "ai",
+      "templateHash": "9d01d3140c083dbb"
+    },
+    {
+      "deliveryIndex": 43,
+      "text": "Buttler gets a single off Pandya. Buttler is 8 from 8 balls.",
+      "source": "ai",
+      "templateHash": "8081b3c5ae0d00c3"
+    },
+    {
+      "deliveryIndex": 44,
+      "text": "Pandya to Sindhu, no run. That ends the over with 5 runs, and Gujarat are 50 for 2.",
+      "source": "ai",
+      "templateHash": "1294a73c9577d3d5"
+    },
+    {
+      "deliveryIndex": 45,
+      "text": "Buttler takes 1 run off Salam. That over has 1 run so far.",
+      "source": "ai",
+      "templateHash": "98dfcdc094bda85d"
+    },
+    {
+      "deliveryIndex": 46,
+      "text": "A single for Sindhu off Salam. Sindhu is 18 from 15 balls.",
+      "source": "ai",
+      "templateHash": "fd75bb0df8bd8ab7"
+    },
+    {
+      "deliveryIndex": 47,
+      "text": "Buttler gets a single off Salam. The stand is 27 from 23 balls.",
+      "source": "ai",
+      "templateHash": "19b70124711e5eb0"
+    },
+    {
+      "deliveryIndex": 48,
+      "text": "Salam to Sindhu, 2 runs. That over has 5 runs so far.",
+      "source": "ai",
+      "templateHash": "ae55a4367535b873"
+    },
+    {
+      "deliveryIndex": 49,
+      "text": "No run for Sindhu off Salam. Sindhu is 20 from 17 balls.",
+      "source": "ai",
+      "templateHash": "463800bc42d74124"
+    },
+    {
+      "deliveryIndex": 50,
+      "text": "Sindhu is out for 20 from 18 balls, caught off Salam. That ends the stand at 29, and Gujarat are 55 for 3.",
+      "source": "ai",
+      "templateHash": "ec80157b1ec94f40"
+    },
+    {
+      "deliveryIndex": 51,
+      "text": "Dot ball from Pandya to Buttler. No runs in this over yet.",
+      "source": "ai",
+      "templateHash": "e38155491147c6af"
+    },
+    {
+      "deliveryIndex": 52,
+      "text": "Pandya to Buttler, 1 run. Buttler is 11 from 12 balls.",
+      "source": "ai",
+      "templateHash": "a0db5f4e92d270da"
+    },
+    {
+      "deliveryIndex": 53,
+      "text": "Sundar takes 1 run off Pandya. Sundar is 1 from 1 ball. Before today Sundar had 6 from 12 balls against Pandya, about 0.5 a ball, and Pandya has dismissed him 2 times.",
+      "source": "ai",
+      "templateHash": "1dc3313c9dc8ee25"
+    },
+    {
+      "deliveryIndex": 54,
+      "text": "A single for Buttler off Pandya. One dot in this over.",
+      "source": "ai",
+      "templateHash": "228c9f3e55feb143"
+    },
+    {
+      "deliveryIndex": 55,
+      "text": "Dot ball from Pandya to Sundar. The stand is 3 from 5 balls.",
+      "source": "ai",
+      "templateHash": "175f4b59bbc1f794"
+    },
+    {
+      "deliveryIndex": 56,
+      "text": "Pandya to Sundar, 1 run. That ends the over with 4 runs, and Gujarat are 59 for 3.",
+      "source": "ai",
+      "templateHash": "5b7f26e0c59b584d"
+    },
+    {
+      "deliveryIndex": 57,
+      "text": "No run for Sundar off Duffy. Sundar is 2 from 4 balls. Sundar and Duffy have hardly met before today, only 6 balls.",
+      "source": "ai",
+      "templateHash": "1117ea26d67abf23"
+    },
+    {
+      "deliveryIndex": 58,
+      "text": "A single for Sundar off Duffy. Just one dot so far in this over.",
+      "source": "ai",
+      "templateHash": "fe34636536d557f8"
+    },
+    {
+      "deliveryIndex": 59,
+      "text": "Buttler gets a single off Duffy. The stand is 6 from 9 balls. Buttler and Duffy have hardly met before today, only 8 balls.",
+      "source": "ai",
+      "templateHash": "5ae890c0669a0192"
+    },
+    {
+      "deliveryIndex": 60,
+      "text": "Duffy to Sundar, 1 run. That over has 3 runs so far.",
+      "source": "ai",
+      "templateHash": "458b7665f247740d"
+    },
+    {
+      "deliveryIndex": 61,
+      "text": "Buttler takes 1 run off Duffy. Buttler is 14 from 15 balls.",
+      "source": "ai",
+      "templateHash": "727a11b9289e8802"
+    },
+    {
+      "deliveryIndex": 62,
+      "text": "Sundar does not score off Duffy. That ends the over with 4 runs, and Gujarat are 63 for 3.",
+      "source": "ai",
+      "templateHash": "99e62a5bf0e67a19"
+    },
+    {
+      "deliveryIndex": 63,
+      "text": "Dot ball from Pandya to Buttler. The stand is 8 from 13 balls.",
+      "source": "ai",
+      "templateHash": "2856375a051f9966"
+    },
+    {
+      "deliveryIndex": 64,
+      "text": "Pandya to Buttler, no run. Buttler is 14 from 17 balls.",
+      "source": "ai",
+      "templateHash": "a4799bde2c9b99c2"
+    },
+    {
+      "deliveryIndex": 65,
+      "text": "Buttler takes 1 run off Pandya. Buttler is 15 from 18 balls.",
+      "source": "ai",
+      "templateHash": "6d00c7f0122696ca"
+    },
+    {
+      "deliveryIndex": 66,
+      "text": "Sundar does not score off Pandya. 3 dots in this over.",
+      "source": "ai",
+      "templateHash": "7ec3c19ab0abfdaa"
+    },
+    {
+      "deliveryIndex": 67,
+      "text": "Sundar gets a single off Pandya. The stand is 10 from 17 balls.",
+      "source": "ai",
+      "templateHash": "0dda67d08cd8b75c"
+    },
+    {
+      "deliveryIndex": 68,
+      "text": "Pandya to Buttler, 2 runs. That ends the over with 4 runs, and Gujarat are 67 for 3.",
+      "source": "ai",
+      "templateHash": "40c7f625d028dc45"
+    },
+    {
+      "deliveryIndex": 69,
+      "text": "Sundar takes 1 run off Duffy. That over has 1 run so far.",
+      "source": "ai",
+      "templateHash": "9a05359ccbd4d39c"
+    },
+    {
+      "deliveryIndex": 70,
+      "text": "A single for Buttler off Duffy. Buttler is 18 from 20 balls.",
+      "source": "ai",
+      "templateHash": "3cc9a40942ae0d45"
+    },
+    {
+      "deliveryIndex": 71,
+      "text": "Sundar gets a single off Duffy. The stand is 15 from 21 balls.",
+      "source": "ai",
+      "templateHash": "1897e32b495ff517"
+    },
+    {
+      "deliveryIndex": 72,
+      "text": "Duffy to Buttler, 1 run. That over has 4 runs so far.",
+      "source": "ai",
+      "templateHash": "5bb1a842e9ddcefe"
+    },
+    {
+      "deliveryIndex": 73,
+      "text": "Sundar takes 1 run off Duffy. Sundar is 8 from 12 balls.",
+      "source": "ai",
+      "templateHash": "070e94474d2d478b"
+    },
+    {
+      "deliveryIndex": 74,
+      "text": "Duffy to Buttler, a leg bye. That ends the over with 6 runs, and Gujarat are 73 for 3.",
+      "source": "ai",
+      "templateHash": "4341a8f4a25b9314"
+    },
+    {
+      "deliveryIndex": 75,
+      "text": "Buttler is out for 19 from 23 balls, stumped off Pandya. That ends the stand at 18, and Gujarat are 73 for 4.",
+      "source": "ai",
+      "templateHash": "731ce5777755802c"
+    },
+    {
+      "deliveryIndex": 77,
+      "text": "Sundar takes 1 run off Pandya. The stand is 2 from 2 balls.",
+      "source": "ai",
+      "templateHash": "42b583fc8e7e96db"
+    },
+    {
+      "deliveryIndex": 78,
+      "text": "Pandya to Arshad Khan, six. Arshad Khan is 7 from 2 balls.",
+      "source": "ai",
+      "templateHash": "a791fb248ed40788"
+    },
+    {
+      "deliveryIndex": 79,
+      "text": "Arshad Khan gets a single off Pandya. Arshad Khan is 8 from 3 balls.",
+      "source": "ai",
+      "templateHash": "bcdd27be00118848"
+    },
+    {
+      "deliveryIndex": 80,
+      "text": "Pandya to Sundar, 1 run. That ends the over with 10 runs, and Gujarat are 83 for 4.",
+      "source": "ai",
+      "templateHash": "4f19485ee7b06416"
+    },
+    {
+      "deliveryIndex": 81,
+      "text": "Sundar takes four off Duffy. Sundar is 14 from 15 balls.",
+      "source": "ai",
+      "templateHash": "d073bd9d5b749f7c"
+    },
+    {
+      "deliveryIndex": 82,
+      "text": "Duffy to Sundar, four. Sundar is 18 from 16 balls.",
+      "source": "ai",
+      "templateHash": "d1f70731ff82aa74"
+    },
+    {
+      "deliveryIndex": 83,
+      "text": "Sundar gets a single off Duffy. The stand is 19 from 8 balls.",
+      "source": "ai",
+      "templateHash": "1897e32b495ff517"
+    },
+    {
+      "deliveryIndex": 85,
+      "text": "Arshad Khan takes 1 run off Duffy. Arshad Khan is 15 from 5 balls.",
+      "source": "ai",
+      "templateHash": "15515a50d9909802"
+    },
+    {
+      "deliveryIndex": 86,
+      "text": "Sundar does not score off Duffy. That ends the over with 16 runs, and Gujarat are 99 for 4.",
+      "source": "ai",
+      "templateHash": "bb7b07094426146d"
+    },
+    {
+      "deliveryIndex": 87,
+      "text": "Arshad Khan is out for 15 from 6 balls, caught off Hazlewood. That ends the stand at 26, and Gujarat are 99 for 5. Arshad Khan and Hazlewood have no meeting before today.",
+      "source": "ai",
+      "templateHash": "bc7504501dfbfd63"
+    },
+    {
+      "deliveryIndex": 88,
+      "text": "Hazlewood to Tewatia, 1 run. Tewatia's first ball. Before today Tewatia had 41 from 23 balls against Hazlewood, about 1.8 a ball, and Hazlewood has dismissed him once.",
+      "source": "ai",
+      "templateHash": "9870a201344d1dda"
+    },
+    {
+      "deliveryIndex": 89,
+      "text": "Sundar takes 2 runs off Hazlewood. The stand is 3 from 2 balls. Sundar and Hazlewood have hardly met before today, only 9 balls.",
+      "source": "ai",
+      "templateHash": "853390f91610cd31"
+    },
+    {
+      "deliveryIndex": 90,
+      "text": "A single for Sundar off Hazlewood. That over has 4 runs so far.",
+      "source": "ai",
+      "templateHash": "b4c1937974ae15bd"
+    },
+    {
+      "deliveryIndex": 91,
+      "text": "Tewatia gets a single off Hazlewood. Tewatia is 2 from 2 balls.",
+      "source": "ai",
+      "templateHash": "87a79cb980c4c462"
+    },
+    {
+      "deliveryIndex": 92,
+      "text": "Hazlewood to Sundar, 1 run. That ends the over with 6 runs, and Gujarat are 105 for 5.",
+      "source": "ai",
+      "templateHash": "43c31222876a62f0"
+    },
+    {
+      "deliveryIndex": 93,
+      "text": "No run for Sundar off Kumar. Sundar is 23 from 22 balls. Sundar and Kumar have hardly met before today, only 10 balls.",
+      "source": "ai",
+      "templateHash": "cf4776e640923383"
+    },
+    {
+      "deliveryIndex": 94,
+      "text": "Sundar takes two off Kumar. One dot in this over.",
+      "source": "ai",
+      "templateHash": "36f347083d11413f"
+    },
+    {
+      "deliveryIndex": 95,
+      "text": "Two runs for Sundar off Kumar. The stand is 10 from 8 balls.",
+      "source": "ai",
+      "templateHash": "1a514436e50d1ac7"
+    },
+    {
+      "deliveryIndex": 96,
+      "text": "Kumar to Sundar, 1 run. That over has 5 runs so far.",
+      "source": "ai",
+      "templateHash": "fd594a79b7d12a90"
+    },
+    {
+      "deliveryIndex": 97,
+      "text": "Tewatia takes four off Kumar. Tewatia is 6 from 3 balls. Tewatia and Kumar have hardly met before today, only 11 balls.",
+      "source": "ai",
+      "templateHash": "a5a88911789583a1"
+    },
+    {
+      "deliveryIndex": 98,
+      "text": "A single for Tewatia off Kumar. That ends the over with 10 runs, and Gujarat are 115 for 5.",
+      "source": "ai",
+      "templateHash": "9921c5a6f574db10"
+    },
+    {
+      "deliveryIndex": 99,
+      "text": "Tewatia is out for 7 from 5 balls, caught off Salam. That ends the stand at 16, and Gujarat are 115 for 6. Before today Tewatia had 16 from 13 balls against Salam, about 1.2 a ball, and Salam has not dismissed him.",
+      "source": "ai",
+      "templateHash": "007897caf4811e1a"
+    },
+    {
+      "deliveryIndex": 100,
+      "text": "Salam to Holder, 1 run. Holder's first ball. Holder and Salam have hardly met before today, only 3 balls.",
+      "source": "ai",
+      "templateHash": "745976e0b5d597d4"
+    },
+    {
+      "deliveryIndex": 101,
+      "text": "Sundar takes 1 run off Salam. The stand is 2 from 2 balls. Sundar and Salam have hardly met before today, only 5 balls.",
+      "source": "ai",
+      "templateHash": "de9d493dadc595c1"
+    },
+    {
+      "deliveryIndex": 102,
+      "text": "A single for Holder off Salam. That over has 3 runs so far.",
+      "source": "ai",
+      "templateHash": "d7ba931c2c39ad07"
+    },
+    {
+      "deliveryIndex": 103,
+      "text": "Two runs for Sundar off Salam. Sundar is 31 from 27 balls.",
+      "source": "ai",
+      "templateHash": "57137d98c6a959a3"
+    },
+    {
+      "deliveryIndex": 104,
+      "text": "Salam to Sundar, 1 run. That ends the over with 6 runs, and Gujarat are 121 for 6.",
+      "source": "ai",
+      "templateHash": "66aef97289b352d0"
+    },
+    {
+      "deliveryIndex": 105,
+      "text": "Sundar takes four off Hazlewood. Sundar is 36 from 29 balls.",
+      "source": "ai",
+      "templateHash": "b15f2ae527a87b7f"
+    },
+    {
+      "deliveryIndex": 106,
+      "text": "A single for Sundar off Hazlewood. Sundar is 37 from 30 balls.",
+      "source": "ai",
+      "templateHash": "0b32b144cbaedba7"
+    },
+    {
+      "deliveryIndex": 107,
+      "text": "Holder gets a single off Hazlewood. The stand is 12 from 8 balls. Before today Holder had 27 from 14 balls against Hazlewood, about 1.9 a ball, and Hazlewood has not dismissed him.",
+      "source": "ai",
+      "templateHash": "199d1eaea334d603"
+    },
+    {
+      "deliveryIndex": 108,
+      "text": "Hazlewood to Sundar, four. Sundar is 41 from 31 balls. Sundar is scoring at 1.3 a ball today, against about 1.5 a ball in the death overs before today.",
+      "source": "ai",
+      "templateHash": "854be98664ce8379"
+    },
+    {
+      "deliveryIndex": 109,
+      "text": "Wide from Hazlewood to Sundar. Sundar is 41 from 31 balls.",
+      "source": "ai",
+      "templateHash": "133b52816facd8f3"
+    },
+    {
+      "deliveryIndex": 110,
+      "text": "A single for Sundar off Hazlewood. The stand is 18 from 10 balls.",
+      "source": "ai",
+      "templateHash": "5e5224d5702912e6"
+    },
+    {
+      "deliveryIndex": 111,
+      "text": "Holder takes four off Hazlewood. That ends the over with 16 runs, and Gujarat are 137 for 6.",
+      "source": "ai",
+      "templateHash": "bb9a99b670ff6249"
+    },
+    {
+      "deliveryIndex": 112,
+      "text": "Kumar to Sundar, four. Sundar is 46 from 33 balls. Before today Sundar had 197 from 145 balls at this ground.",
+      "source": "ai",
+      "templateHash": "291ceb58696fedad"
+    },
+    {
+      "deliveryIndex": 113,
+      "text": "Sundar takes 1 run off Kumar. The stand is 27 from 13 balls.",
+      "source": "ai",
+      "templateHash": "7db478103b4b0a88"
+    },
+    {
+      "deliveryIndex": 114,
+      "text": "Holder is out for 7 from 5 balls, caught off Kumar. That ends the stand at 27, and Gujarat are 142 for 7. Holder and Kumar have hardly met before today, only 9 balls.",
+      "source": "ai",
+      "templateHash": "3b20d01c81f0836d"
+    },
+    {
+      "deliveryIndex": 115,
+      "text": "Rashid Khan gets a single off Kumar. Kumar's first ball. Kumar and Rashid Khan have hardly met before today, only 6 balls.",
+      "source": "ai",
+      "templateHash": "bea61221373c0584"
+    },
+    {
+      "deliveryIndex": 116,
+      "text": "Kumar to Sundar, no run. One dot in this over.",
+      "source": "ai",
+      "templateHash": "4443563e1c07a218"
+    },
+    {
+      "deliveryIndex": 117,
+      "text": "Sundar takes 2 runs off Kumar. That ends the over with 8 runs, and Gujarat are 145 for 7.",
+      "source": "ai",
+      "templateHash": "27ebd5d17c3685bd"
+    },
+    {
+      "deliveryIndex": 118,
+      "text": "Salam to Rashid Khan, six. Rashid Khan is 7 from 2 balls. Rashid Khan and Salam have hardly met before today, only 2 balls.",
+      "source": "ai",
+      "templateHash": "f7718e3bea32640c"
+    },
+    {
+      "deliveryIndex": 119,
+      "text": "Rashid Khan is out for 7 from 3 balls, caught off Salam. That ends the stand at 9, and Gujarat are 151 for 8.",
+      "source": "ai",
+      "templateHash": "37416594722213d2"
+    },
+    {
+      "deliveryIndex": 122,
+      "text": "A single for Sundar off Salam. Sundar reaches 50 from 37 balls.",
+      "source": "ai",
+      "templateHash": "c5e53e22f99f4aaf"
+    },
+    {
+      "deliveryIndex": 123,
+      "text": "Two runs for Rabada off Salam. That sets a target of 156. Gujarat finish on 155 for 8.",
+      "source": "ai",
+      "templateHash": "e487e23846398a58"
+    },
+    {
+      "deliveryIndex": 124,
+      "text": "Siraj to Iyer, 1 run. Iyer's first ball. Before today Iyer had 51 from 42 balls against Siraj, about 1.2 a ball, and Siraj has not dismissed him.",
+      "source": "ai",
+      "templateHash": "731d1e781a60f3f1"
+    },
+    {
+      "deliveryIndex": 125,
+      "text": "Siraj to Kohli, a leg bye. Kohli is 0 from 1 ball. Before today Kohli had 26 from 16 balls against Siraj, about 1.6 a ball, and Siraj has not dismissed him.",
+      "source": "ai",
+      "templateHash": "4016c4ee6bc91047"
+    },
+    {
+      "deliveryIndex": 126,
+      "text": "Iyer does not score off Siraj. Iyer is 1 from 2 balls.",
+      "source": "ai",
+      "templateHash": "534b0ac4a37931a6"
+    },
+    {
+      "deliveryIndex": 127,
+      "text": "Dot ball from Siraj to Iyer. 2 dots in this over.",
+      "source": "ai",
+      "templateHash": "e1c911ca1e04f226"
+    },
+    {
+      "deliveryIndex": 128,
+      "text": "Siraj to Iyer, 2 runs. The stand is 4 from 5 balls.",
+      "source": "ai",
+      "templateHash": "fa5fc35da976ff14"
+    },
+    {
+      "deliveryIndex": 129,
+      "text": "Iyer takes 1 run off Siraj. That ends the over with 5 runs, and RCB are 5 for 0.",
+      "source": "ai",
+      "templateHash": "9a0ea024247ec2b8"
+    },
+    {
+      "deliveryIndex": 130,
+      "text": "Rabada to Iyer, four. The chase still needs 147 from 113 balls, and the required rate is 7.8. Before today Iyer had 27 from 17 balls against Rabada, about 1.6 a ball, and Rabada has dismissed him 2 times.",
+      "source": "ai",
+      "templateHash": "a9173995e6d81030"
+    },
+    {
+      "deliveryIndex": 131,
+      "text": "Dot ball from Rabada to Iyer. Iyer is 8 from 7 balls.",
+      "source": "ai",
+      "templateHash": "0aac31d3c61afeb4"
+    },
+    {
+      "deliveryIndex": 132,
+      "text": "Rabada to Iyer, six. The chase still needs 141 from 111 balls, and the required rate is 7.6. Iyer is scoring at 1.8 a ball today, against about 1.4 a ball in the powerplay before today.",
+      "source": "ai",
+      "templateHash": "9a8e330bc71ca024"
+    },
+    {
+      "deliveryIndex": 133,
+      "text": "Iyer takes four off Rabada. The chase still needs 137 from 110 balls, and the required rate is 7.5.",
+      "source": "ai",
+      "templateHash": "9ae87927f19e10ce"
+    },
+    {
+      "deliveryIndex": 134,
+      "text": "Iyer does not score off Rabada. RCB need 137 from 109 balls.",
+      "source": "ai",
+      "templateHash": "5623de3a5b5b0b29"
+    },
+    {
+      "deliveryIndex": 135,
+      "text": "Iyer takes four off Rabada. That ends the over with 18 runs, and RCB are 23 for 0.",
+      "source": "ai",
+      "templateHash": "de53777322156ed1"
+    },
+    {
+      "deliveryIndex": 136,
+      "text": "Siraj to Kohli, four. The chase still needs 129 from 107 balls, and the required rate is 7.2. Kohli is scoring at 2.0 a ball today, against about 1.3 a ball in the powerplay before today.",
+      "source": "ai",
+      "templateHash": "4d7e1b93110c567a"
+    },
+    {
+      "deliveryIndex": 137,
+      "text": "No run for Kohli off Siraj. One dot in this over.",
+      "source": "ai",
+      "templateHash": "03a8c753834b61b5"
+    },
+    {
+      "deliveryIndex": 138,
+      "text": "Siraj to Kohli, four. The chase still needs 125 from 105 balls, and the required rate is 7.1.",
+      "source": "ai",
+      "templateHash": "40053a9a7151457f"
+    },
+    {
+      "deliveryIndex": 139,
+      "text": "Kohli gets a single off Siraj. RCB need 124 from 104 balls.",
+      "source": "ai",
+      "templateHash": "94a723b02bd66bfa"
+    },
+    {
+      "deliveryIndex": 140,
+      "text": "Siraj to Iyer, four. The chase still needs 120 from 103 balls, and the required rate is 7.0. Before today Iyer had 146 from 83 balls at this ground.",
+      "source": "ai",
+      "templateHash": "e26d81225814e063"
+    },
+    {
+      "deliveryIndex": 141,
+      "text": "No run for Iyer off Siraj. That ends the over with 13 runs, and RCB are 36 for 0.",
+      "source": "ai",
+      "templateHash": "7e1453e3aa83131a"
+    },
+    {
+      "deliveryIndex": 142,
+      "text": "Rabada to Kohli, four. The chase still needs 116 from 101 balls, and the required rate is 6.9. Before today Kohli had 131 from 91 balls against Rabada, about 1.4 a ball, and Rabada has dismissed him 5 times.",
+      "source": "ai",
+      "templateHash": "02f0b682ba331342"
+    },
+    {
+      "deliveryIndex": 143,
+      "text": "Kohli takes four off Rabada. The chase still needs 112 from 100 balls, and the required rate is 6.7.",
+      "source": "ai",
+      "templateHash": "c7606b6bc9eac934"
+    },
+    {
+      "deliveryIndex": 144,
+      "text": "Rabada to Kohli, six. The stand reaches 50. Before today Kohli had 548 from 394 balls at this ground.",
+      "source": "ai",
+      "templateHash": "310b4be6f10c95f6"
+    },
+    {
+      "deliveryIndex": 145,
+      "text": "Kohli takes four off Rabada. The chase still needs 102 from 98 balls, and the required rate is 6.2.",
+      "source": "ai",
+      "templateHash": "c7606b6bc9eac934"
+    },
+    {
+      "deliveryIndex": 146,
+      "text": "A single for Kohli off Rabada. The stand is 55 from 23 balls.",
+      "source": "ai",
+      "templateHash": "e3d066f4ebdac3e1"
+    },
+    {
+      "deliveryIndex": 147,
+      "text": "Dot ball from Rabada to Iyer. That ends the over with 19 runs, and RCB are 55 for 0.",
+      "source": "ai",
+      "templateHash": "06a9c1c18541103d"
+    },
+    {
+      "deliveryIndex": 148,
+      "text": "Siraj to Kohli, 1 run. That over has 1 run so far.",
+      "source": "ai",
+      "templateHash": "254057ed01316c41"
+    },
+    {
+      "deliveryIndex": 149,
+      "text": "Iyer hits six off Siraj. The chase still needs 94 from 94 balls, and the required rate is 6.0.",
+      "source": "ai",
+      "templateHash": "1d40e38bfd117738"
+    },
+    {
+      "deliveryIndex": 150,
+      "text": "Iyer is out for 32 from 16 balls, caught off Siraj. That ends the stand at 62, and RCB are 62 for 1.",
+      "source": "ai",
+      "templateHash": "0261e47e1a77e333"
+    },
+    {
+      "deliveryIndex": 151,
+      "text": "Dot ball from Siraj to Padikkal. Padikkal's first ball. Before today Padikkal had 45 from 32 balls against Siraj, about 1.4 a ball, and Siraj has dismissed him 3 times.",
+      "source": "ai",
+      "templateHash": "a18f014e760852e7"
+    },
+    {
+      "deliveryIndex": 152,
+      "text": "Siraj to Padikkal, no run. That over has 7 runs so far.",
+      "source": "ai",
+      "templateHash": "e369f82c9dbc19ab"
+    },
+    {
+      "deliveryIndex": 153,
+      "text": "Padikkal takes 1 run off Siraj. That ends the over with 8 runs, and RCB are 63 for 1.",
+      "source": "ai",
+      "templateHash": "a9248d61fd8d3f69"
+    },
+    {
+      "deliveryIndex": 154,
+      "text": "Padikkal is out for 1 from 4 balls, caught off Rabada. That ends the stand at 1, and RCB are 63 for 2. Before today Padikkal had 91 from 45 balls against Rabada, about 2.0 a ball, and Rabada has not dismissed him.",
+      "source": "ai",
+      "templateHash": "4b8ff57d2c72ab7a"
+    },
+    {
+      "deliveryIndex": 155,
+      "text": "Dot ball from Rabada to Patidar. Patidar's first ball. Before today Patidar had 30 from 27 balls against Rabada, about 1.1 a ball, and Rabada has not dismissed him.",
+      "source": "ai",
+      "templateHash": "a39dd15a434b6c51"
+    },
+    {
+      "deliveryIndex": 156,
+      "text": "Rabada to Patidar, no run. No runs in this over yet.",
+      "source": "ai",
+      "templateHash": "a540dc299219d5fc"
+    },
+    {
+      "deliveryIndex": 157,
+      "text": "No run for Patidar off Rabada. They now need 6.5 an over, down from 7.8 at the start of the chase.",
+      "source": "ai",
+      "templateHash": "f5e3897f4c542b89"
+    },
+    {
+      "deliveryIndex": 158,
+      "text": "A single for Patidar off Rabada. 3 dots in this over.",
+      "source": "ai",
+      "templateHash": "111f0cdf14fe4aec"
+    },
+    {
+      "deliveryIndex": 159,
+      "text": "Kohli hits six off Rabada. That ends the over with 7 runs, and RCB are 70 for 2.",
+      "source": "ai",
+      "templateHash": "54ff866c6f2b75b8"
+    },
+    {
+      "deliveryIndex": 160,
+      "text": "Siraj to Patidar, six. The chase still needs 80 from 83 balls, and the required rate is 5.8. Patidar and Siraj have hardly met before today, only 6 balls.",
+      "source": "ai",
+      "templateHash": "ac3da51be3aa5346"
+    },
+    {
+      "deliveryIndex": 161,
+      "text": "No run for Patidar off Siraj. Patidar is 7 from 6 balls.",
+      "source": "ai",
+      "templateHash": "a1867156459af554"
+    },
+    {
+      "deliveryIndex": 162,
+      "text": "A single for Patidar off Siraj. That is one dot in this over.",
+      "source": "ai",
+      "templateHash": "1c27146c4c186fec"
+    },
+    {
+      "deliveryIndex": 163,
+      "text": "Kohli gets a single off Siraj. The stand is 15 from 9 balls.",
+      "source": "ai",
+      "templateHash": "cc01cbf5341683d4"
+    },
+    {
+      "deliveryIndex": 164,
+      "text": "Siraj to Patidar, 2 runs. RCB need 76 from 79 balls.",
+      "source": "ai",
+      "templateHash": "a8112fb810285239"
+    },
+    {
+      "deliveryIndex": 165,
+      "text": "Wide from Siraj to Patidar. That over has 11 runs so far.",
+      "source": "ai",
+      "templateHash": "960db524c66638c7"
+    },
+    {
+      "deliveryIndex": 166,
+      "text": "Patidar does not score off Siraj. That ends the over with 11 runs, and RCB are 81 for 2.",
+      "source": "ai",
+      "templateHash": "52278b949b894c0e"
+    },
+    {
+      "deliveryIndex": 167,
+      "text": "Kohli gets a single off Holder. RCB need 74 from 77 balls. Before today Kohli had 98 from 53 balls against Holder, about 1.8 a ball, and Holder has dismissed him 4 times.",
+      "source": "ai",
+      "templateHash": "5d663af6b6ad1cf5"
+    },
+    {
+      "deliveryIndex": 168,
+      "text": "Holder to Patidar, 1 run. That over has 2 runs so far. Patidar and Holder have hardly met before today, only 6 balls.",
+      "source": "ai",
+      "templateHash": "1e41bb53a8f73c0c"
+    },
+    {
+      "deliveryIndex": 169,
+      "text": "No run for Kohli off Holder. RCB need 73 from 75 balls.",
+      "source": "ai",
+      "templateHash": "deeedc5c9fcf9a76"
+    },
+    {
+      "deliveryIndex": 170,
+      "text": "A single for Kohli off Holder. That over has 3 runs so far.",
+      "source": "ai",
+      "templateHash": "84d3fb75daad8db4"
+    },
+    {
+      "deliveryIndex": 171,
+      "text": "Dot ball from Holder to Patidar. Patidar is 11 from 11 balls.",
+      "source": "ai",
+      "templateHash": "966d20236bd9ed96"
+    },
+    {
+      "deliveryIndex": 172,
+      "text": "Holder to Patidar, four. That ends the over with 7 runs, and RCB are 88 for 2. Patidar is scoring at 1.3 a ball today, against about 1.7 a ball in the middle overs before today.",
+      "source": "ai",
+      "templateHash": "ecb3e00fc418f8a3"
+    },
+    {
+      "deliveryIndex": 173,
+      "text": "Kohli takes 1 run off Rashid Khan. Kohli is 39 from 17 balls. Before today Kohli had 109 from 82 balls against Rashid Khan, about 1.3 a ball, and Rashid Khan has dismissed him 2 times.",
+      "source": "ai",
+      "templateHash": "f7251be976c7d9b7"
+    },
+    {
+      "deliveryIndex": 174,
+      "text": "Patidar is out for 15 from 13 balls, caught off Rashid Khan. That ends the stand at 26, and RCB are 89 for 3.",
+      "source": "ai",
+      "templateHash": "0174e646e228cb64"
+    },
+    {
+      "deliveryIndex": 175,
+      "text": "Pandya gets a single off Rashid Khan. Pandya's first ball. Before today Pandya had 39 from 39 balls against Rashid Khan, about 1.0 a ball, and Rashid Khan has dismissed him 3 times.",
+      "source": "ai",
+      "templateHash": "4df59beab283e858"
+    },
+    {
+      "deliveryIndex": 176,
+      "text": "Rashid Khan to Kohli, 1 run. That over has 3 runs so far.",
+      "source": "ai",
+      "templateHash": "7247e0c8ce950f5a"
+    },
+    {
+      "deliveryIndex": 177,
+      "text": "Pandya is out for 1 from 2 balls, lbw off Rashid Khan. That ends the stand at 2, and RCB are 91 for 4.",
+      "source": "ai",
+      "templateHash": "3f4c05908fe8dfc9"
+    },
+    {
+      "deliveryIndex": 178,
+      "text": "David does not score off Rashid Khan. That ends the over with 3 runs, and RCB are 91 for 4. Before today David had 18 from 18 balls against Rashid Khan, about 1.0 a ball, and Rashid Khan has dismissed him 3 times.",
+      "source": "ai",
+      "templateHash": "e556a95ced4f1f0c"
+    },
+    {
+      "deliveryIndex": 179,
+      "text": "Kohli takes four off Holder. The chase still needs 61 from 65 balls, and the required rate is 5.6.",
+      "source": "ai",
+      "templateHash": "a105c28ddde8714d"
+    },
+    {
+      "deliveryIndex": 180,
+      "text": "Holder to Kohli, no run. That over has 4 runs so far.",
+      "source": "ai",
+      "templateHash": "451c824182541a25"
+    },
+    {
+      "deliveryIndex": 181,
+      "text": "Kohli takes 1 run off Holder. Kohli is 45 from 21 balls.",
+      "source": "ai",
+      "templateHash": "5fcced80d70d2dea"
+    },
+    {
+      "deliveryIndex": 182,
+      "text": "David does not score off Holder. 2 dots in this over. Before today David had 87 from 33 balls against Holder, about 2.6 a ball, and Holder has dismissed him once.",
+      "source": "ai",
+      "templateHash": "9be1290769c030e9"
+    },
+    {
+      "deliveryIndex": 183,
+      "text": "David takes four off Holder. The chase still needs 56 from 61 balls, and the required rate is 5.5.",
+      "source": "ai",
+      "templateHash": "f5dd0f94e3c97aee"
+    },
+    {
+      "deliveryIndex": 185,
+      "text": "Kohli takes 2 runs off Rashid Khan. Kohli is 47 from 22 balls.",
+      "source": "ai",
+      "templateHash": "214f77ea2f5f2b34"
+    },
+    {
+      "deliveryIndex": 186,
+      "text": "A single for Kohli off Rashid Khan. The stand is 12 from 9 balls.",
+      "source": "ai",
+      "templateHash": "6bf2f38b42d82df4"
+    },
+    {
+      "deliveryIndex": 187,
+      "text": "Dot ball from Rashid Khan to David. One dot in this over.",
+      "source": "ai",
+      "templateHash": "309a18503f8effc6"
+    },
+    {
+      "deliveryIndex": 188,
+      "text": "Rashid Khan to David, 2 runs. The stand is 14 from 11 balls.",
+      "source": "ai",
+      "templateHash": "f70dd66d9192dd73"
+    },
+    {
+      "deliveryIndex": 190,
+      "text": "Rashid Khan to David, four. That ends the over with 9 runs, and RCB are 109 for 4.",
+      "source": "ai",
+      "templateHash": "2aa7d5db1fd3f0d7"
+    },
+    {
+      "deliveryIndex": 191,
+      "text": "Dot ball from Arshad Khan to Kohli. Kohli is 48 from 24 balls. Before today Kohli had 26 from 15 balls against Arshad Khan, about 1.7 a ball, and Arshad Khan has dismissed him once.",
+      "source": "ai",
+      "templateHash": "a5459f6a6701e44c"
+    },
+    {
+      "deliveryIndex": 192,
+      "text": "Arshad Khan to Kohli, four. Kohli reaches 50 from 25 balls.",
+      "source": "ai",
+      "templateHash": "ce0403ff80dcab0c"
+    },
+    {
+      "deliveryIndex": 193,
+      "text": "Kohli takes 1 run off Arshad Khan. The stand is 23 from 16 balls.",
+      "source": "ai",
+      "templateHash": "7fc305128a263bc7"
+    },
+    {
+      "deliveryIndex": 195,
+      "text": "Dot ball from Arshad Khan to Kohli. That over has 6 runs so far.",
+      "source": "ai",
+      "templateHash": "30af2001d1b598bf"
+    },
+    {
+      "deliveryIndex": 196,
+      "text": "Arshad Khan to Kohli, 1 run. That ends the over with 7 runs, and RCB are 116 for 4.",
+      "source": "ai",
+      "templateHash": "cb26d4fba0af6847"
+    },
+    {
+      "deliveryIndex": 197,
+      "text": "Kohli takes 1 run off Rashid Khan. Kohli is 55 from 29 balls.",
+      "source": "ai",
+      "templateHash": "5ecc41f0f1a8b37e"
+    },
+    {
+      "deliveryIndex": 198,
+      "text": "David does not score off Rashid Khan. The stand is 26 from 21 balls.",
+      "source": "ai",
+      "templateHash": "6ddda3e90ffb833f"
+    },
+    {
+      "deliveryIndex": 199,
+      "text": "David hits six off Rashid Khan. The chase still needs 33 from 45 balls, and the required rate is 4.4.",
+      "source": "ai",
+      "templateHash": "7b6eec7950c6ef25"
+    },
+    {
+      "deliveryIndex": 200,
+      "text": "Rashid Khan to David, 1 run. That over has 8 runs so far.",
+      "source": "ai",
+      "templateHash": "77cb9e7ce6960a03"
+    },
+    {
+      "deliveryIndex": 201,
+      "text": "Kohli takes 1 run off Rashid Khan. Kohli is 56 from 30 balls.",
+      "source": "ai",
+      "templateHash": "5ecc41f0f1a8b37e"
+    },
+    {
+      "deliveryIndex": 202,
+      "text": "A single for David off Rashid Khan. That ends the over with 10 runs, and RCB are 126 for 4.",
+      "source": "ai",
+      "templateHash": "a8c08320416c6520"
+    },
+    {
+      "deliveryIndex": 204,
+      "text": "Arshad Khan to Kohli, no run. RCB need 29 from 40 balls.",
+      "source": "ai",
+      "templateHash": "b277c802d049c27b"
+    },
+    {
+      "deliveryIndex": 205,
+      "text": "Kohli takes 1 run off Arshad Khan. That over has 2 runs so far.",
+      "source": "ai",
+      "templateHash": "fda8f792021874d0"
+    },
+    {
+      "deliveryIndex": 206,
+      "text": "Arshad Khan to David, four. The chase still needs 24 from 38 balls, and the required rate is 3.8.",
+      "source": "ai",
+      "templateHash": "0785b27e2c8d89fc"
+    },
+    {
+      "deliveryIndex": 207,
+      "text": "Dot ball from Arshad Khan to David. 2 dots in this over.",
+      "source": "ai",
+      "templateHash": "476badaaec68ee48"
+    },
+    {
+      "deliveryIndex": 208,
+      "text": "David is out for 24 from 17 balls, caught off Arshad Khan. That ends the stand at 41, and RCB are 132 for 5.",
+      "source": "ai",
+      "templateHash": "2c71171efbdf2596"
+    },
+    {
+      "deliveryIndex": 209,
+      "text": "Kohli takes 1 run off Prasidh Krishna. RCB need 23 from 35 balls. Before today Kohli had 69 from 41 balls against Prasidh Krishna, about 1.7 a ball, and Prasidh Krishna has dismissed him 3 times.",
+      "source": "ai",
+      "templateHash": "03af73fb3b19e2ac"
+    },
+    {
+      "deliveryIndex": 210,
+      "text": "Sharma does not score off Prasidh Krishna. One dot in this over. Before today Sharma had 17 from 14 balls against Prasidh Krishna, about 1.2 a ball, and Prasidh Krishna has not dismissed him.",
+      "source": "ai",
+      "templateHash": "c24f85b990ea619c"
+    },
+    {
+      "deliveryIndex": 211,
+      "text": "Sharma takes four off Prasidh Krishna. The chase still needs 19 from 33 balls, and the required rate is 3.5.",
+      "source": "ai",
+      "templateHash": "faf3a150187af1b8"
+    },
+    {
+      "deliveryIndex": 212,
+      "text": "Prasidh Krishna to Sharma, no run. 2 dots in this over.",
+      "source": "ai",
+      "templateHash": "efd89c0396b27149"
+    },
+    {
+      "deliveryIndex": 213,
+      "text": "Sharma takes 2 runs off Prasidh Krishna. The stand is 7 from 5 balls.",
+      "source": "ai",
+      "templateHash": "ed6e431ba5984292"
+    },
+    {
+      "deliveryIndex": 214,
+      "text": "Sharma does not score off Prasidh Krishna. That ends the over with 7 runs, and RCB are 139 for 5.",
+      "source": "ai",
+      "templateHash": "61dd1b932a3af77f"
+    },
+    {
+      "deliveryIndex": 215,
+      "text": "Dot ball from Arshad Khan to Kohli. No runs in this over yet.",
+      "source": "ai",
+      "templateHash": "47bd5535a6b02a14"
+    },
+    {
+      "deliveryIndex": 216,
+      "text": "Arshad Khan to Kohli, four. The chase still needs 13 from 28 balls, and the required rate is 2.8.",
+      "source": "ai",
+      "templateHash": "21ea31ef99447f76"
+    },
+    {
+      "deliveryIndex": 217,
+      "text": "Kohli takes 1 run off Arshad Khan. One dot in this over.",
+      "source": "ai",
+      "templateHash": "9d66a40ade097f26"
+    },
+    {
+      "deliveryIndex": 218,
+      "text": "Sharma does not score off Arshad Khan. The stand is 12 from 10 balls. Sharma and Arshad Khan have hardly met before today, only 9 balls.",
+      "source": "ai",
+      "templateHash": "397baa3e7d6a11ac"
+    },
+    {
+      "deliveryIndex": 220,
+      "text": "Arshad Khan to Kohli, no run. That ends the over with 6 runs, and RCB are 145 for 5.",
+      "source": "ai",
+      "templateHash": "016f5b043b8a003f"
+    },
+    {
+      "deliveryIndex": 221,
+      "text": "No run for Sharma off Rashid Khan. Sharma is 7 from 8 balls. Before today Sharma had 43 from 27 balls against Rashid Khan, about 1.6 a ball, and Rashid Khan has dismissed him 2 times.",
+      "source": "ai",
+      "templateHash": "f92858f52c67c7dc"
+    },
+    {
+      "deliveryIndex": 222,
+      "text": "A single for Sharma off Rashid Khan. One dot in this over.",
+      "source": "ai",
+      "templateHash": "c3f135f1d2528197"
+    },
+    {
+      "deliveryIndex": 223,
+      "text": "Kohli gets a single off Rashid Khan. The stand is 15 from 15 balls.",
+      "source": "ai",
+      "templateHash": "cb7f5973f6509ce5"
+    },
+    {
+      "deliveryIndex": 225,
+      "text": "Sharma takes 1 run off Rashid Khan. That over has 3 runs so far.",
+      "source": "ai",
+      "templateHash": "537d71f714bbd732"
+    },
+    {
+      "deliveryIndex": 226,
+      "text": "Kohli does not score off Rashid Khan. That ends the over with 3 runs, and RCB are 148 for 5.",
+      "source": "ai",
+      "templateHash": "1bd756d2f2041ccd"
+    },
+    {
+      "deliveryIndex": 228,
+      "text": "Arshad Khan to Kohli, 1 run. That over has 2 runs so far.",
+      "source": "ai",
+      "templateHash": "fe8c45b791010ac2"
+    },
+    {
+      "deliveryIndex": 230,
+      "text": "A single for Sharma off Arshad Khan. That over has 3 runs so far.",
+      "source": "ai",
+      "templateHash": "79bc40a438002d39"
+    },
+    {
+      "deliveryIndex": 231,
+      "text": "Kohli takes four off Arshad Khan. RCB need 1 from 13 balls.",
+      "source": "ai",
+      "templateHash": "61376eb6d2701cfd"
+    },
+    {
+      "deliveryIndex": 232,
+      "text": "Arshad Khan to Kohli, six. Kohli finishes on 75 not out and wins it with a six. RCB win by 5 wickets with 12 balls left.",
+      "source": "ai",
+      "templateHash": "e4df74f39994b591"
+    }
+  ]
+}
