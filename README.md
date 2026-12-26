@@ -31,7 +31,7 @@ The bundled tables were built from Tigzig's ODC-BY copy of Cricsheet. Tigzig is 
 
 ## Demo accounts
 
-Seeded from `.env`. Signup cannot create an admin.
+Seeded from `.env` when the matching email and password are set. Signup cannot create an admin. Production startup does not require `SEED_ADMIN_PASSWORD`.
 
 - Fan: `fan@krikbuzz.local` with `SEED_FAN_PASSWORD`
 - Admin: `admin@krikbuzz.local` with `SEED_ADMIN_PASSWORD`
@@ -52,7 +52,8 @@ Needs Node.js 22 or 24. This stage was tested on Node 22.24.0 and Node 24.24.0. 
 
 ```bash
 cp .env.example .env
-# Edit .env: set TOKEN_SECRET and the seed passwords.
+# Edit .env: set TOKEN_SECRET. Seed passwords are optional.
+# Set DATABASE_URL to persist live data in Postgres. Leave it unset to use SQLite.
 npm ci --prefix server
 npm ci --prefix client
 npm run build --prefix client
@@ -127,9 +128,17 @@ Read endpoints for the demo match are public so a contract check can fetch balls
 
 The demo loops forever. The live database keeps the latest `BALL_RETENTION` balls (default 5000) and deletes older ones. Sequence numbers still increase. A client whose `since` is inside that window gets every missed ball. A client away longer than the window cannot recover the pruned balls; the UI then continues from the balls that remain. 5000 balls is about 4 hours of this replay.
 
+## Vercel
+
+`vercel.json` builds the Vite client and sends API traffic to `api/index.js`. On Vercel the background simulator is off. Each match request advances any balls that are due, and the client polls `GET /api/matches/demo/balls` if the WebSocket is down or quiet. Set `DATABASE_URL` and `TOKEN_SECRET` in the Vercel project. `GEMINI_API_KEY` stays optional.
+
 ## Hosting
 
-Do not treat a sleeping free PaaS as "always up". See `ARCHITECTURE.md` for the comparison. Recommended host: Oracle Cloud Always Free VM, with SQLite on the boot volume. You must create that account yourself. Most new Oracle accounts need a credit card for identity checks.
+When `DATABASE_URL` is set, live data is stored in Postgres. The server creates the tables on startup and enables row level security on each public table. When `DATABASE_URL` is unset, the app keeps the SQLite fallback. If the app folder is read-only, SQLite writes `/tmp/krikbuzz-live.sqlite`.
+
+`TOKEN_SECRET` is used when it is set. If it is missing in production, the server generates one and stores it in the live database. `GEMINI_API_KEY` stays optional: without it, the seeded commentary lines still play. `SEED_ADMIN_PASSWORD` is never required to boot.
+
+Do not treat a sleeping free PaaS as "always up". See `ARCHITECTURE.md` for the comparison.
 
 ## Feature status
 

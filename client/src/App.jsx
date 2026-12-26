@@ -394,10 +394,23 @@ function MatchCentre({ user, onLogout }) {
     let socket;
     let retry;
 
+    let lastBallAt = Date.now();
+    let pollTimer;
+
+    function applyPitchTag(deliveryIndex, tag) {
+      setPitchTags((prev) => {
+        const next = { ...prev };
+        if (tag) next[deliveryIndex] = tag;
+        else delete next[deliveryIndex];
+        return next;
+      });
+    }
+
     function applyBall(ball) {
       if (seenRef.current.has(ball.seq)) return;
       seenRef.current.add(ball.seq);
       lastSeqRef.current = Math.max(lastSeqRef.current, ball.seq);
+      lastBallAt = Date.now();
       if (ball.loopNumber !== loopRef.current) {
         loopRef.current = ball.loopNumber;
         setFeed([ball]);
@@ -407,6 +420,7 @@ function MatchCentre({ user, onLogout }) {
       if (ball.commentary?.text) {
         setCommentaryBySeq((prev) => ({ ...prev, [ball.seq]: ball.commentary.text }));
       }
+      if (ball.pitchTag) applyPitchTag(ball.deliveryIndex, ball.pitchTag);
       setMatch((prev) =>
         prev
           ? {
@@ -478,12 +492,7 @@ function MatchCentre({ user, onLogout }) {
           if (msg.type === "chat") setChatEvent(msg.message);
         }
         if (msg.type === "pitch_tag") {
-          setPitchTags((prev) => {
-            const next = { ...prev };
-            if (msg.tag) next[msg.deliveryIndex] = msg.tag;
-            else delete next[msg.deliveryIndex];
-            return next;
-          });
+          applyPitchTag(msg.deliveryIndex, msg.tag);
         }
         if (msg.type === "caught_up") {
           catchingRef.current = false;
@@ -508,10 +517,34 @@ function MatchCentre({ user, onLogout }) {
       socket.addEventListener("error", () => setConnection("reconnecting"));
     }
 
+    async function pollBalls() {
+      if (closed) return;
+      const socketOpen = socket && socket.readyState === WebSocket.OPEN;
+      const recentlyLive = Date.now() - lastBallAt < 4000;
+      if (socketOpen && recentlyLive) return;
+      try {
+        const body = await api(`/api/matches/demo/balls?since=${lastSeqRef.current}`);
+        if (closed) return;
+        const incoming = body.balls || [];
+        if (incoming.length) {
+          catchingRef.current = false;
+          setConnection("live");
+          for (const ball of incoming) applyBall(ball);
+          setLiveTick((value) => value + 1);
+        } else if (!socketOpen) {
+          setConnection("live");
+        }
+      } catch {
+        if (!socketOpen) setConnection("reconnecting");
+      }
+    }
+
     connect();
+    pollTimer = setInterval(pollBalls, 2800);
     return () => {
       closed = true;
       clearTimeout(retry);
+      clearInterval(pollTimer);
       if (socket) socket.close();
     };
   }, [loadState]);

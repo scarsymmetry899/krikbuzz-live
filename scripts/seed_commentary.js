@@ -25,10 +25,10 @@ async function main() {
   const { createCommentary } = require("../server/src/commentary");
   const { FACTS_VERSION } = require("../server/src/facts");
 
-  const liveDb = openLiveDb();
+  const liveDb = await openLiveDb();
   const history = createHistory(openHistoryDb());
   const matchStore = createMatchStore(liveDb, loadDemoMatch(), history);
-  const commentary = createCommentary({
+  const commentary = await createCommentary({
     liveDb,
     history,
     matchStore,
@@ -100,6 +100,7 @@ async function main() {
     fs.writeFileSync(reportPath, JSON.stringify({ factsVersion: FACTS_VERSION, balls: report }, null, 2));
   }
   console.log(`Wrote seed and review report for ${report.length} balls`);
+  await liveDb.close();
 }
 
 main().catch((error) => {

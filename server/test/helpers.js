@@ -6,6 +6,7 @@ function prepareEnv() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "krikbuzz-"));
   process.env.NODE_ENV = "test";
   process.env.TOKEN_SECRET = "test-token-secret-value";
+  delete process.env.DATABASE_URL;
   process.env.LIVE_DB_PATH = path.join(dir, "live.sqlite");
   process.env.HISTORY_DB_PATH = path.resolve(__dirname, "../../data/history.sqlite");
   process.env.DEMO_MATCH_PATH = path.resolve(__dirname, "../../data/demo_match.json");

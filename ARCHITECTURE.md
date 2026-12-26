@@ -12,7 +12,7 @@ Express API  --------------->  In-process hub (server/src/hub.js)
   |                              ^
   |                              | new ball
   v                              |
-SQLite live DB  <---------  Simulator (every 3s)
+Live DB (Postgres or SQLite) <--  Simulator (every 3s)
   users, balls, runtime          |
                                  v
                           Read-only history.sqlite
@@ -24,8 +24,9 @@ There is no Redis and no second instance in this stage. G1 can add Redis pub/sub
 ## Why this stack
 
 - Node + Express + `ws` is small enough to explain line by line.
-- SQLite keeps users and balls on one disk. No separate database process.
-- `better-sqlite3` is synchronous, which keeps the ball path easy to reason about: write the ball, then broadcast.
+- When `DATABASE_URL` is set, Postgres (`pg` Pool) stores users, balls, predictions, chat, pitch tags, and commentary.
+- When `DATABASE_URL` is unset, SQLite remains the local and CI fallback.
+- History stays a bundled read-only SQLite file.
 - React + Vite is a conventional mobile-first client.
 - History is a bundled read-only SQLite file. Lookups are local and do not depend on a free database staying awake.
 
@@ -33,7 +34,7 @@ Postgres or Mongo would also work. They add a second moving part that a free hos
 
 ## Data model
 
-### Live database (`data/live.sqlite`)
+### Live database (Postgres when `DATABASE_URL` is set, otherwise `data/live.sqlite`)
 
 **users**
 - `id`, `email`, `name`, `password_hash`, `role` (`fan` or `admin`)
@@ -207,7 +208,7 @@ What the owner must provide:
 
 - An Oracle Cloud account. Most signups need a mobile number and a credit card for verification.
 - A chosen home region with Always Free capacity.
-- The `.env` secrets: `TOKEN_SECRET` and the seed account passwords.
+- The `.env` secrets: `TOKEN_SECRET`, and `DATABASE_URL` when Postgres is used. Seed account passwords stay optional.
 - A domain is optional. The VM public IP can serve the contest link if TLS is set up.
 
 This stage does not create that account or deploy.

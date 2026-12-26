@@ -16,12 +16,12 @@ function scorePick(pick, actual) {
   return { points: 0, result: "miss" };
 }
 
-function openPrediction(matchStore, matchId) {
-  const snap = matchStore.snapshot(matchId);
+async function openPrediction(matchStore, matchId) {
+  const snap = await matchStore.snapshot(matchId);
   const loopNumber = snap.loopNumber;
   if (!snap.lastBall) return { loopNumber, innings: 1, over: 1 };
   const last = snap.lastBall;
-  const balls = matchStore.loopDeliveriesUntil(matchId, last.loopNumber, last.seq);
+  const balls = await matchStore.loopDeliveriesUntil(matchId, last.loopNumber, last.seq);
   const inningsBalls = balls.filter((row) => row.delivery.innings === last.delivery.innings);
   const lastInnings = inningsBalls[inningsBalls.length - 1];
   const target = matchStore.demoMatch.targetRuns;
@@ -35,12 +35,16 @@ function openPrediction(matchStore, matchId) {
   return { loopNumber: last.loopNumber, innings: last.delivery.innings, over: last.delivery.overNo + 2 };
 }
 
-function overStarted(matchStore, matchId, loopNumber, innings, over) {
-  const snap = matchStore.snapshot(matchId);
+async function overStarted(matchStore, matchId, loopNumber, innings, over) {
+  const snap = await matchStore.snapshot(matchId);
   if (loopNumber < snap.loopNumber) return true;
   if (loopNumber > snap.loopNumber) return false;
-  const balls = matchStore.listBallsSince(matchId, 0).filter((ball) => ball.loopNumber === loopNumber);
+  const balls = (await matchStore.listBallsSince(matchId, 0)).filter((ball) => ball.loopNumber === loopNumber);
   return balls.some((ball) => ball.delivery.innings === innings && ball.delivery.overNo === over - 1);
+}
+
+function asNumber(value) {
+  return value == null ? 0 : Number(value);
 }
 
 function createPredictionStore(liveDb, matchStore) {
@@ -53,70 +57,76 @@ function createPredictionStore(liveDb, matchStore) {
       updated_at = excluded.updated_at
   `);
   const listUser = liveDb.prepare(`
-    SELECT loop_number AS loopNumber, innings, over_no AS over, bucket, points, result, updated_at AS updatedAt
+    SELECT loop_number AS "loopNumber", innings, over_no AS over, bucket, points, result, updated_at AS "updatedAt"
     FROM predictions WHERE match_id = ? AND user_id = ?
     ORDER BY loop_number DESC, innings DESC, over_no DESC
   `);
   const unsettled = liveDb.prepare(`
-    SELECT id, user_id AS userId, bucket FROM predictions
+    SELECT id, user_id AS "userId", bucket FROM predictions
     WHERE match_id = ? AND loop_number = ? AND innings = ? AND over_no = ? AND points IS NULL
   `);
   const settleOne = liveDb.prepare(`
     UPDATE predictions SET points = ?, result = ? WHERE id = ?
   `);
   const leaderboard = liveDb.prepare(`
-    SELECT users.id AS userId, users.name AS name,
+    SELECT users.id AS "userId", users.name AS name,
       COALESCE(SUM(predictions.points), 0) AS points,
-      COALESCE(SUM(CASE WHEN predictions.result = 'exact' THEN 1 ELSE 0 END), 0) AS exactHits,
-      COALESCE(SUM(CASE WHEN predictions.result = 'adjacent' THEN 1 ELSE 0 END), 0) AS adjacentHits
+      COALESCE(SUM(CASE WHEN predictions.result = 'exact' THEN 1 ELSE 0 END), 0) AS "exactHits",
+      COALESCE(SUM(CASE WHEN predictions.result = 'adjacent' THEN 1 ELSE 0 END), 0) AS "adjacentHits"
     FROM predictions
     JOIN users ON users.id = predictions.user_id
     WHERE predictions.match_id = ? AND predictions.points IS NOT NULL
     GROUP BY users.id
-    ORDER BY points DESC, exactHits DESC, users.name ASC
+    ORDER BY points DESC, "exactHits" DESC, users.name ASC
   `);
 
-  function place({ matchId, userId, innings, over, bucket }) {
+  async function loopNumberLocked(matchId, innings, over) {
+    const open = await openPrediction(matchStore, matchId);
+    if (innings < open.innings) return true;
+    if (innings === open.innings && over < open.over) return true;
+    return false;
+  }
+
+  async function place({ matchId, userId, innings, over, bucket }) {
     if (!BUCKETS.includes(bucket)) return { status: 400, error: "bucket must be 0-5, 6-10 or 11+" };
     if (![1, 2].includes(innings) || !Number.isInteger(over) || over < 1 || over > 20) {
       return { status: 400, error: "innings must be 1 or 2 and over must be 1 to 20" };
     }
-    const open = openPrediction(matchStore, matchId);
-    if (overStarted(matchStore, matchId, open.loopNumber, innings, over) || loopNumberLocked(matchStore, matchId, innings, over)) {
+    const open = await openPrediction(matchStore, matchId);
+    if (
+      (await overStarted(matchStore, matchId, open.loopNumber, innings, over)) ||
+      (await loopNumberLocked(matchId, innings, over))
+    ) {
       return { status: 409, error: "That over has already started. Predictions lock at the first ball." };
     }
     const now = new Date().toISOString();
-    upsert.run(matchId, userId, open.loopNumber, innings, over, bucket, now, now);
+    await upsert.run(matchId, userId, open.loopNumber, innings, over, bucket, now, now);
     return {
       status: 200,
       prediction: { loopNumber: open.loopNumber, innings, over, bucket, points: null, result: null },
     };
   }
 
-  function loopNumberLocked(matchStore, matchId, innings, over) {
-    const open = openPrediction(matchStore, matchId);
-    if (innings < open.innings) return true;
-    if (innings === open.innings && over < open.over) return true;
-    return false;
-  }
-
-  function settleOver(matchId, loopNumber, innings, overNo, runs) {
+  async function settleOver(matchId, loopNumber, innings, overNo, runs) {
     const actual = bucketForRuns(runs);
-    const rows = unsettled.all(matchId, loopNumber, innings, overNo + 1);
+    const rows = await unsettled.all(matchId, loopNumber, innings, overNo + 1);
     const settled = [];
     for (const row of rows) {
       const scored = scorePick(row.bucket, actual);
-      settleOne.run(scored.points, scored.result, row.id);
+      await settleOne.run(scored.points, scored.result, row.id);
       settled.push({ userId: row.userId, bucket: row.bucket, points: scored.points, result: scored.result });
     }
     return { actual, runs, settled };
   }
 
-  function settleAfterBall(ball) {
+  async function settleAfterBall(ball) {
     const matchId = ball.matchId;
-    const loopBalls = matchStore
-      .listBallsSince(matchId, 0)
-      .filter((row) => row.loopNumber === ball.loopNumber && row.delivery.innings === ball.delivery.innings && row.delivery.overNo === ball.delivery.overNo);
+    const loopBalls = (await matchStore.listBallsSince(matchId, 0)).filter(
+      (row) =>
+        row.loopNumber === ball.loopNumber &&
+        row.delivery.innings === ball.delivery.innings &&
+        row.delivery.overNo === ball.delivery.overNo
+    );
     const legal = loopBalls.filter((row) => isLegalDelivery(row.delivery)).length;
     const target = matchStore.demoMatch.targetRuns;
     const finishedInnings =
@@ -129,14 +139,21 @@ function createPredictionStore(liveDb, matchStore) {
       loopNumber: ball.loopNumber,
       innings: ball.delivery.innings,
       over: ball.delivery.overNo + 1,
-      ...settleOver(matchId, ball.loopNumber, ball.delivery.innings, ball.delivery.overNo, runs),
+      ...(await settleOver(matchId, ball.loopNumber, ball.delivery.innings, ball.delivery.overNo, runs)),
     };
   }
 
   return {
     place,
-    listUser: (matchId, userId) => listUser.all(matchId, userId),
-    leaderboard: (matchId) => leaderboard.all(matchId),
+    listUser: async (matchId, userId) => listUser.all(matchId, userId),
+    leaderboard: async (matchId) =>
+      (await leaderboard.all(matchId)).map((row) => ({
+        userId: asNumber(row.userid ?? row.userId),
+        name: row.name,
+        points: asNumber(row.points),
+        exactHits: asNumber(row.exacthits ?? row.exactHits),
+        adjacentHits: asNumber(row.adjacenthits ?? row.adjacentHits),
+      })),
     open: (matchId) => openPrediction(matchStore, matchId),
     settleAfterBall,
   };

@@ -1,0 +1,20 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "npm ci --prefix server && npm ci --prefix client",
+  "buildCommand": "npm run build:client",
+  "outputDirectory": "client/dist",
+  "rewrites": [
+    { "source": "/ws", "destination": "/api/ws" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ],
+  "functions": {
+    "api/index.js": {
+      "maxDuration": 30,
+      "includeFiles": "{data/**,client/dist/**,server/**,server/node_modules/better-sqlite3/**,server/node_modules/sql.js/**}"
+    },
+    "api/[...path].js": {
+      "maxDuration": 30,
+      "includeFiles": "{data/**,client/dist/**,server/**,server/node_modules/better-sqlite3/**,server/node_modules/sql.js/**}"
+    }
+  }
+}

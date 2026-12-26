@@ -1,80 +1,22 @@
 const fs = require("fs");
 const path = require("path");
-const Database = require("better-sqlite3");
 const config = require("./config");
 const { hashPassword } = require("./auth");
+const { openPostgresStore } = require("./storage/postgresStore");
+const { openHistoryWithSqlJs } = require("./historySqlJs");
 
-function openLiveDb() {
-  fs.mkdirSync(path.dirname(config.liveDbPath), { recursive: true });
-  const db = new Database(config.liveDbPath);
-  db.pragma("journal_mode = WAL");
-  db.pragma("foreign_keys = ON");
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS users (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      email TEXT NOT NULL UNIQUE,
-      name TEXT NOT NULL,
-      password_hash TEXT NOT NULL,
-      role TEXT NOT NULL CHECK (role IN ('fan', 'admin')),
-      created_at TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS balls (
-      match_id TEXT NOT NULL,
-      seq INTEGER NOT NULL,
-      loop_number INTEGER NOT NULL,
-      delivery_index INTEGER NOT NULL,
-      payload TEXT NOT NULL,
-      created_at TEXT NOT NULL,
-      PRIMARY KEY (match_id, seq)
-    );
-    CREATE INDEX IF NOT EXISTS idx_balls_match_seq ON balls (match_id, seq);
-    CREATE TABLE IF NOT EXISTS match_runtime (
-      match_id TEXT PRIMARY KEY,
-      last_seq INTEGER NOT NULL,
-      next_delivery_index INTEGER NOT NULL,
-      loop_number INTEGER NOT NULL,
-      oldest_seq INTEGER NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS predictions (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      match_id TEXT NOT NULL,
-      user_id INTEGER NOT NULL,
-      loop_number INTEGER NOT NULL,
-      innings INTEGER NOT NULL,
-      over_no INTEGER NOT NULL,
-      bucket TEXT NOT NULL,
-      points INTEGER,
-      result TEXT,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL,
-      UNIQUE (match_id, user_id, loop_number, innings, over_no)
-    );
-    CREATE TABLE IF NOT EXISTS chat_messages (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      match_id TEXT NOT NULL,
-      user_id INTEGER NOT NULL,
-      name TEXT NOT NULL,
-      text TEXT NOT NULL,
-      created_at TEXT NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS idx_chat_match_id ON chat_messages (match_id, id);
-    CREATE TABLE IF NOT EXISTS ball_pitch_tags (
-      match_id TEXT NOT NULL,
-      delivery_index INTEGER NOT NULL,
-      length_zone TEXT NOT NULL,
-      line_zone TEXT NOT NULL,
-      x REAL NOT NULL,
-      y REAL NOT NULL,
-      tagged_by INTEGER NOT NULL,
-      updated_at TEXT NOT NULL,
-      PRIMARY KEY (match_id, delivery_index)
-    );
-  `);
-  seedUsers(db);
-  return db;
+function liveDatabaseUrl() {
+  return String(process.env.DATABASE_URL || "").trim();
 }
 
-function seedUsers(db) {
+function requestedLiveDbPath() {
+  if (process.env.LIVE_DB_PATH) {
+    return path.resolve(config.root, process.env.LIVE_DB_PATH);
+  }
+  return config.liveDbPath;
+}
+
+async function seedUsers(db) {
   const insert = db.prepare(`
     INSERT INTO users (email, name, password_hash, role, created_at)
     VALUES (@email, @name, @password_hash, @role, @created_at)
@@ -86,7 +28,7 @@ function seedUsers(db) {
   const now = new Date().toISOString();
   for (const account of [config.seedFan, config.seedAdmin]) {
     if (!account.email || !account.password) continue;
-    insert.run({
+    await insert.run({
       email: account.email.toLowerCase(),
       name: account.name,
       password_hash: hashPassword(account.password),
@@ -96,14 +38,58 @@ function seedUsers(db) {
   }
 }
 
+async function resolveTokenSecret(db) {
+  if (process.env.TOKEN_SECRET) {
+    config.tokenSecret = process.env.TOKEN_SECRET;
+    return config.tokenSecret;
+  }
+  if ((process.env.NODE_ENV || config.nodeEnv) === "test") {
+    config.tokenSecret = config.tokenSecret || "test-token-secret";
+    return config.tokenSecret;
+  }
+  const existing = await db.prepare("SELECT value FROM app_kv WHERE key = ?").get("token_secret");
+  if (existing && existing.value) {
+    config.tokenSecret = existing.value;
+    return config.tokenSecret;
+  }
+  const crypto = require("crypto");
+  const generated = crypto.randomBytes(32).toString("hex");
+  await db.prepare(`
+    INSERT INTO app_kv (key, value) VALUES (?, ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value
+  `).run("token_secret", generated);
+  config.tokenSecret = generated;
+  return generated;
+}
+
+async function openLiveDb() {
+  const databaseUrl = liveDatabaseUrl();
+  const db = databaseUrl
+    ? await openPostgresStore(databaseUrl)
+    : require("./storage/sqliteStore").openSqliteStore(requestedLiveDbPath());
+  await seedUsers(db);
+  await resolveTokenSecret(db);
+  return db;
+}
+
 function openHistoryDb() {
   if (!fs.existsSync(config.historyDbPath)) {
     throw new Error(
       `History database missing at ${config.historyDbPath}. Run python3 scripts/build_history.py`
     );
   }
+  const Database = require("better-sqlite3");
   const db = new Database(config.historyDbPath, { readonly: true, fileMustExist: true });
   return db;
 }
 
-module.exports = { openLiveDb, openHistoryDb };
+async function openHistoryDbAsync() {
+  try {
+    return openHistoryDb();
+  } catch (error) {
+    if (!fs.existsSync(config.historyDbPath)) throw error;
+    return openHistoryWithSqlJs(config.historyDbPath);
+  }
+}
+
+module.exports = { openLiveDb, openHistoryDb, openHistoryDbAsync, liveDatabaseUrl, resolveTokenSecret };
