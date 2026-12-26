@@ -20,7 +20,7 @@ describe("ask follow-ups and over labels", () => {
 
   before(async () => {
     labels = await import(pathToFileURL(path.resolve(__dirname, "../../client/src/overLabel.js")).href);
-    const liveDb = openLiveDb();
+    const liveDb = await openLiveDb();
     const history = createHistory(openHistoryDb());
     matchStore = createMatchStore(liveDb, loadDemoMatch(), history);
     const created = createApp({ liveDb, matchStore, history });
@@ -43,20 +43,20 @@ describe("ask follow-ups and over labels", () => {
     return body.answer;
   }
 
-  function advance(count) {
-    while (matchStore.snapshot("demo").lastSeq < count) matchStore.emitNextBall("demo");
+  async function advance(count) {
+    while ((await matchStore.snapshot("demo")).lastSeq < count) await matchStore.emitNextBall("demo");
   }
 
   it("answers toss questions from the match toss, not the result", async () => {
-    advance(10);
+    await advance(10);
     assert.equal(await ask("Who won the toss?"), "Royal Challengers Bengaluru won the toss and chose to field.");
     assert.equal(await ask("What was the toss?"), "Royal Challengers Bengaluru won the toss and chose to field.");
     assert.match(await ask("Who won the match?"), /not finished/);
   });
 
   it("names the batters at the crease and the bowler", async () => {
-    advance(20);
-    const last = matchStore.snapshot("demo").lastBall.delivery;
+    await advance(20);
+    const last = (await matchStore.snapshot("demo")).lastBall.delivery;
     const answer = await ask("Who is batting?");
     assert.match(answer, /on strike/);
     assert.match(answer, /bowling/);
@@ -65,7 +65,7 @@ describe("ask follow-ups and over labels", () => {
   });
 
   it("uses singular six when a batter has hit one six", async () => {
-    advance(79);
+    await advance(79);
     assert.equal(await ask("How many sixes has Arshad Khan hit?"), "Arshad Khan has hit 1 six.");
   });
 

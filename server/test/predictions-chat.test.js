@@ -19,7 +19,7 @@ describe("predictions and chat", () => {
   let adminToken;
 
   before(async () => {
-    const liveDb = openLiveDb();
+    const liveDb = await openLiveDb();
     const history = createHistory(openHistoryDb());
     matchStore = createMatchStore(liveDb, loadDemoMatch(), history);
     const created = createApp({ liveDb, matchStore, history });
@@ -103,17 +103,15 @@ describe("predictions and chat", () => {
     assert.equal(updated.body.prediction.bucket, "6-10");
 
     while (true) {
-      const balls = matchStore
-        .listBallsSince("demo", 0)
+      const balls = (await matchStore.listBallsSince("demo", 0))
         .filter((ball) => ball.loopNumber === 1 && ball.delivery.innings === 1 && ball.delivery.overNo === 1);
       const legal = balls.filter((ball) => isLegalDelivery(ball.delivery)).length;
-      const last = matchStore.snapshot("demo").lastBall;
+      const last = (await matchStore.snapshot("demo")).lastBall;
       if (legal >= 6 && last.delivery.overNo >= 2) break;
       await simulate();
     }
 
-    const runs = matchStore
-      .listBallsSince("demo", 0)
+    const runs = (await matchStore.listBallsSince("demo", 0))
       .filter((ball) => ball.loopNumber === 1 && ball.delivery.innings === 1 && ball.delivery.overNo === 1)
       .reduce((sum, ball) => sum + teamRuns(ball.delivery), 0);
     const actual = bucketForRuns(runs);

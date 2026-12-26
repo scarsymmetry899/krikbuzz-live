@@ -20,14 +20,14 @@ describe("pitch tags", () => {
   let adminToken;
 
   before(async () => {
-    liveDb = openLiveDb();
+    liveDb = await openLiveDb();
     const history = createHistory(openHistoryDb());
     matchStore = createMatchStore(liveDb, loadDemoMatch(), history);
     const created = createApp({ liveDb, matchStore, history });
     server = created.server;
     await new Promise((resolve) => server.listen(0, resolve));
     base = `http://127.0.0.1:${server.address().port}`;
-    for (let i = 0; i < 6; i += 1) matchStore.emitNextBall("demo");
+    for (let i = 0; i < 6; i += 1) await matchStore.emitNextBall("demo");
 
     const fan = await fetch(base + "/api/auth/login", {
       method: "POST",
@@ -115,7 +115,7 @@ describe("pitch tags", () => {
     assert.equal(saved.body.tag.lengthZone, "good");
     assert.equal(saved.body.tag.lineZone, "outside_off");
 
-    const row = liveDb.prepare("SELECT * FROM ball_pitch_tags WHERE match_id = ? AND delivery_index = ?").get("demo", 5);
+    const row = await liveDb.prepare("SELECT * FROM ball_pitch_tags WHERE match_id = ? AND delivery_index = ?").get("demo", 5);
     assert.equal(row.length_zone, "good");
     assert.equal(row.line_zone, "outside_off");
     assert.equal(row.x, 0.31);

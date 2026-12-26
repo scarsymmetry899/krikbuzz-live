@@ -66,7 +66,7 @@ function createHub() {
     client.replaying = true;
     client.queue = client.queue || [];
 
-    const sendNext = (index) => {
+    const sendNext = async (index) => {
       if (client.ws.readyState !== 1) {
         client.replaying = false;
         return;
@@ -78,7 +78,9 @@ function createHub() {
           client.lastSeq = ball.seq;
         }
         // Yield so a live ball can arrive mid-replay and land in the queue.
-        setImmediate(() => sendNext(index + 1));
+        setImmediate(() => {
+          sendNext(index + 1).catch(() => null);
+        });
         return;
       }
       const queued = client.queue;
@@ -91,7 +93,7 @@ function createHub() {
       }
       if (commentaryForSeq) {
         for (const ball of missedBalls) {
-          const stored = commentaryForSeq(ball.seq);
+          const stored = await commentaryForSeq(ball.seq);
           if (stored) {
             send(client, { type: "commentary", seq: ball.seq, text: stored.text, source: stored.source });
           }
@@ -103,7 +105,7 @@ function createHub() {
       send(client, { type: "caught_up", seq: client.lastSeq, matchId: client.matchId });
     };
 
-    sendNext(0);
+    sendNext(0).catch(() => null);
   }
 
   return { add, remove, send, broadcastBall, broadcastCommentary, broadcastPitchTag, broadcastMatchEvent, replayThenLive, clients };

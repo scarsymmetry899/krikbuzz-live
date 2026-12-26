@@ -28,21 +28,21 @@ describe("commentary", () => {
   let provider;
   let commentary;
 
-  before(() => {
-    liveDb = openLiveDb();
+  before(async () => {
+    liveDb = await openLiveDb();
     history = createHistory(openHistoryDb());
     matchStore = createMatchStore(liveDb, loadDemoMatch(), history);
     provider = createFakeProvider({ reply: echoTemplate });
-    commentary = createCommentary({ liveDb, history, matchStore, provider });
+    commentary = await createCommentary({ liveDb, history, matchStore, provider });
   });
 
   it("writes a valid explanatory line for every ball of the 233-ball replay", async () => {
     const knownNames = matchStore.demoMatch.players.map((player) => player.name);
     let previousShape = null;
     for (let i = 0; i < 233; i += 1) {
-      const ball = matchStore.emitNextBall("demo");
+      const ball = await matchStore.emitNextBall("demo");
       await commentary.schedule(ball, null);
-      const stored = commentary.get("demo", ball.seq);
+      const stored = await commentary.get("demo", ball.seq);
       assert.ok(stored?.text);
       assert.match(stored.text, / to | takes | hits | is out |No run |single|Dot ball|does not score|Two runs|gets a single/);
       assert.equal(validateLine(stored.text, stored.facts, knownNames).ok, true);
@@ -75,20 +75,20 @@ describe("commentary", () => {
     for (let i = 0; i < 233; i += 1) await commentary.wordIndex(i);
     const before = provider.calls;
     for (let i = 0; i < 233; i += 1) {
-      const ball = matchStore.emitNextBall("demo");
+      const ball = await matchStore.emitNextBall("demo");
       await commentary.schedule(ball, null);
-      assert.equal(commentary.get("demo", ball.seq).source, "cache");
+      assert.equal((await commentary.get("demo", ball.seq)).source, "cache");
     }
     assert.equal(provider.calls, before);
   });
 });
 
 describe("commentary quality", () => {
-  it("meets the replay quality measures", () => {
-    const liveDb = openLiveDb();
+  it("meets the replay quality measures", async () => {
+    const liveDb = await openLiveDb();
     const history = createHistory(openHistoryDb());
     const matchStore = createMatchStore(liveDb, loadDemoMatch(), history);
-    const commentary = createCommentary({ liveDb, history, matchStore, provider: { name: "none" } });
+    const commentary = await createCommentary({ liveDb, history, matchStore, provider: { name: "none" } });
     let historyLinks = 0;
     let rateLines = 0;
     let previousLead = null;
@@ -108,11 +108,11 @@ describe("commentary quality", () => {
     assert.ok(rateShare <= 0.25, `rate share ${rateShare}`);
   });
 
-  it("does not call a boundary slow and varies the stock leads", () => {
-    const liveDb = openLiveDb();
+  it("does not call a boundary slow and varies the stock leads", async () => {
+    const liveDb = await openLiveDb();
     const history = createHistory(openHistoryDb());
     const matchStore = createMatchStore(liveDb, loadDemoMatch(), history);
-    const commentary = createCommentary({ liveDb, history, matchStore, provider: { name: "none" } });
+    const commentary = await createCommentary({ liveDb, history, matchStore, provider: { name: "none" } });
     let singles = 0;
     let dots = 0;
     let began = 0;
@@ -229,23 +229,24 @@ describe("validator", () => {
 describe("fallback is not cached", () => {
   it("retries AI on a later loop when the first line was only a fallback", async () => {
     process.env.LIVE_DB_PATH = require("path").join(require("os").tmpdir(), `krikbuzz-fallback-${Date.now()}.sqlite`);
-    const liveDb = openLiveDb();
+    const liveDb = await openLiveDb();
     const history = createHistory(openHistoryDb());
     const matchStore = createMatchStore(liveDb, loadDemoMatch(), history);
     const provider = createFakeProvider({ fail: true });
-    liveDb.prepare("DELETE FROM commentary_cache").run();
-    const commentary = createCommentary({ liveDb, history, matchStore, provider });
-    const ball = matchStore.emitNextBall("demo");
+    await liveDb.prepare("DELETE FROM commentary_cache").run();
+    const commentary = await createCommentary({ liveDb, history, matchStore, provider });
+    const ball = await matchStore.emitNextBall("demo");
     await commentary.schedule(ball, null);
-    assert.equal(commentary.get("demo", ball.seq).source, "fallback");
-    const cached = liveDb.prepare("SELECT source FROM commentary_cache WHERE delivery_index = 0").get();
+    assert.equal((await commentary.get("demo", ball.seq)).source, "fallback");
+    const cached = await liveDb.prepare("SELECT source FROM commentary_cache WHERE delivery_index = 0").get();
     assert.equal(cached, undefined);
     const calls = provider.calls;
-    for (let i = 1; i < 233; i += 1) matchStore.emitNextBall("demo");
-    const loop2 = matchStore.emitNextBall("demo");
+    for (let i = 1; i < 233; i += 1) await matchStore.emitNextBall("demo");
+    const loop2 = await matchStore.emitNextBall("demo");
     await commentary.schedule(loop2, null);
+    await commentary.wordIndex(loop2.deliveryIndex);
     assert.ok(provider.calls > calls);
-    assert.equal(commentary.get("demo", loop2.seq).source, "fallback");
+    assert.equal((await commentary.get("demo", loop2.seq)).source, "fallback");
   });
 });
 
@@ -254,11 +255,11 @@ describe("live commentary does not delay the ball", () => {
   let base;
 
   before(async () => {
-    const dirDb = openLiveDb();
+    const dirDb = await openLiveDb();
     const history = createHistory(openHistoryDb());
     const matchStore = createMatchStore(dirDb, loadDemoMatch(), history);
     const provider = createFakeProvider({ delayMs: 1500, reply: echoTemplate });
-    const commentary = createCommentary({ liveDb: dirDb, history, matchStore, provider });
+    const commentary = await createCommentary({ liveDb: dirDb, history, matchStore, provider });
     const created = createApp({ liveDb: dirDb, matchStore, history, commentary, provider });
     server = created.server;
     await new Promise((resolve) => server.listen(0, resolve));

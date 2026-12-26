@@ -32,7 +32,7 @@ describe("websocket reconnect", () => {
   let hub;
 
   before(async () => {
-    const liveDb = openLiveDb();
+    const liveDb = await openLiveDb();
     const history = createHistory(openHistoryDb());
     matchStore = createMatchStore(liveDb, loadDemoMatch(), history);
     const created = createApp({ liveDb, matchStore, history });
@@ -49,7 +49,7 @@ describe("websocket reconnect", () => {
   it("replays missed balls in order, then live balls, with no gaps or duplicates", async () => {
     const first = [];
     for (let i = 0; i < 5; i += 1) {
-      const ball = matchStore.emitNextBall("demo");
+      const ball = await matchStore.emitNextBall("demo");
       hub.broadcastBall("demo", ball);
       first.push(ball.seq);
     }
@@ -60,7 +60,7 @@ describe("websocket reconnect", () => {
     await waitFor(ws, (msg) => msg.type === "caught_up");
 
     // A ball that arrives after catch-up must follow the replayed ones.
-    const live = matchStore.emitNextBall("demo");
+    const live = await matchStore.emitNextBall("demo");
     hub.broadcastBall("demo", live);
     await waitFor(ws, (msg) => msg.type === "ball" && msg.seq === live.seq);
     ws.close();
@@ -73,10 +73,10 @@ describe("websocket reconnect", () => {
   it("queues a ball that arrives during replay", async () => {
     // Build a longer gap so replay yields between balls.
     for (let i = 0; i < 30; i += 1) {
-      const ball = matchStore.emitNextBall("demo");
+      const ball = await matchStore.emitNextBall("demo");
       hub.broadcastBall("demo", ball);
     }
-    const snap = matchStore.snapshot("demo");
+    const snap = await matchStore.snapshot("demo");
     const since = snap.lastSeq - 20;
     const received = [];
     const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?matchId=demo&since=${since}`);
@@ -84,7 +84,7 @@ describe("websocket reconnect", () => {
 
     // Emit during replay, before caught_up.
     await new Promise((resolve) => setTimeout(resolve, 5));
-    const during = matchStore.emitNextBall("demo");
+    const during = await matchStore.emitNextBall("demo");
     hub.broadcastBall("demo", during);
     await waitFor(ws, (msg) => msg.type === "caught_up", 8000);
     ws.close();

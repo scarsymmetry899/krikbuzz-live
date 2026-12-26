@@ -25,11 +25,11 @@ describe("ask and recap", () => {
   let matchStore;
 
   before(async () => {
-    const liveDb = openLiveDb();
+    const liveDb = await openLiveDb();
     history = createHistory(openHistoryDb());
     demo = loadDemoMatch();
     matchStore = createMatchStore(liveDb, demo, history);
-    const commentary = createCommentary({
+    const commentary = await createCommentary({
       liveDb,
       history,
       matchStore,
@@ -55,9 +55,9 @@ describe("ask and recap", () => {
     return body.answer;
   }
 
-  function advance(count) {
-    while (matchStore.snapshot("demo").lastSeq < count) {
-      matchStore.emitNextBall("demo");
+  async function advance(count) {
+    while ((await matchStore.snapshot("demo")).lastSeq < count) {
+      await matchStore.emitNextBall("demo");
     }
   }
 
@@ -65,7 +65,7 @@ describe("ask and recap", () => {
     const points = [60, 180, 233];
     let asked = 0;
     for (const point of points) {
-      advance(point);
+      await advance(point);
       const deliveries = demo.deliveries.slice(0, point);
       const state = computeMatchState(deliveries);
       const score = state.score;
@@ -176,9 +176,9 @@ describe("ask and recap", () => {
     assert.ok(refused.answer.length < 80);
   });
 
-  it("writes recaps that keep innings apart and name the winner", () => {
-    advance(233);
-    const balls = matchStore.listBallsSince("demo", 0).filter((ball) => ball.loopNumber === 1);
+  it("writes recaps that keep innings apart and name the winner", async () => {
+    await advance(233);
+    const balls = (await matchStore.listBallsSince("demo", 0)).filter((ball) => ball.loopNumber === 1);
     const full = recapSince(balls, 0, demo.targetRuns);
     assert.match(full.text, /first innings/);
     assert.match(full.text, /won by 5 wickets/);

@@ -95,17 +95,17 @@ function createPitchTagStore(liveDb) {
     DELETE FROM ball_pitch_tags WHERE match_id = ? AND delivery_index = ?
   `);
 
-  function list(matchId) {
-    return listStmt.all(matchId).map(publicTag);
+  async function list(matchId) {
+    return (await listStmt.all(matchId)).map(publicTag);
   }
 
-  function get(matchId, deliveryIndex) {
-    return publicTag(getStmt.get(matchId, deliveryIndex));
+  async function get(matchId, deliveryIndex) {
+    return publicTag(await getStmt.get(matchId, deliveryIndex));
   }
 
-  function save(matchId, deliveryIndex, tag, taggedBy) {
+  async function save(matchId, deliveryIndex, tag, taggedBy) {
     const updatedAt = new Date().toISOString();
-    upsertStmt.run(
+    await upsertStmt.run(
       matchId,
       deliveryIndex,
       tag.lengthZone,
@@ -118,9 +118,9 @@ function createPitchTagStore(liveDb) {
     return get(matchId, deliveryIndex);
   }
 
-  function clear(matchId, deliveryIndex) {
-    const existing = get(matchId, deliveryIndex);
-    deleteStmt.run(matchId, deliveryIndex);
+  async function clear(matchId, deliveryIndex) {
+    const existing = await get(matchId, deliveryIndex);
+    await deleteStmt.run(matchId, deliveryIndex);
     return existing;
   }
 

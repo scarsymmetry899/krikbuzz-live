@@ -18,20 +18,14 @@ function loadDotEnv() {
 
 loadDotEnv();
 
-function required(name, fallback) {
-  const value = process.env[name] ?? fallback;
-  if (value === undefined || value === "") {
-    throw new Error(`Missing required environment variable ${name}`);
-  }
-  return value;
-}
-
 const root = path.resolve(__dirname, "../..");
 
 module.exports = {
+  root,
   port: Number(process.env.PORT || 3000),
   nodeEnv: process.env.NODE_ENV || "development",
-  tokenSecret: required("TOKEN_SECRET", process.env.NODE_ENV === "test" ? "test-token-secret" : ""),
+  tokenSecret: process.env.TOKEN_SECRET || (process.env.NODE_ENV === "test" ? "test-token-secret" : ""),
+  databaseUrl: String(process.env.DATABASE_URL || "").trim(),
   liveDbPath: path.resolve(root, process.env.LIVE_DB_PATH || "./data/live.sqlite"),
   historyDbPath: path.resolve(root, process.env.HISTORY_DB_PATH || "./data/history.sqlite"),
   demoMatchPath: path.resolve(root, process.env.DEMO_MATCH_PATH || "./data/demo_match.json"),

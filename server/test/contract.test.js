@@ -16,7 +16,7 @@ describe("contract", () => {
   let hub;
 
   before(async () => {
-    const liveDb = openLiveDb();
+    const liveDb = await openLiveDb();
     const history = createHistory(openHistoryDb());
     matchStore = createMatchStore(liveDb, loadDemoMatch(), history);
     const created = createApp({ liveDb, matchStore, history });
@@ -83,7 +83,7 @@ describe("contract", () => {
   });
 
   it("lists matches and returns balls after since", async () => {
-    const ball = matchStore.emitNextBall("demo");
+    const ball = await matchStore.emitNextBall("demo");
     hub.broadcastBall("demo", ball);
     const matches = await json("/api/matches");
     assert.equal(matches.res.status, 200);

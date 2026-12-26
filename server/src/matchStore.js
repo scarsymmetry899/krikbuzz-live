@@ -34,30 +34,29 @@ function createMatchStore(liveDb, demoMatch, history) {
     DELETE FROM balls WHERE match_id = ? AND seq < ?
   `);
 
-  function ensureRuntime(matchId) {
-    let row = getRuntime.get(matchId);
+  async function ensureRuntime(matchId) {
+    let row = await getRuntime.get(matchId);
     if (!row) {
-      upsertRuntime.run({
+      await upsertRuntime.run({
         match_id: matchId,
         last_seq: 0,
         next_delivery_index: 0,
         loop_number: 1,
         oldest_seq: 1,
       });
-      row = getRuntime.get(matchId);
+      row = await getRuntime.get(matchId);
     }
     return row;
   }
 
-  function loopDeliveries(matchId, loopNumber) {
-    return currentLoopBalls.all(matchId, loopNumber).map((row) => JSON.parse(row.payload));
+  async function loopDeliveries(matchId, loopNumber) {
+    return (await currentLoopBalls.all(matchId, loopNumber)).map((row) => JSON.parse(row.payload));
   }
 
-  function snapshot(matchId) {
-    const runtime = ensureRuntime(matchId);
+  async function snapshot(matchId) {
+    const runtime = await ensureRuntime(matchId);
     const completedLoop = runtime.next_delivery_index >= demoMatch.deliveries.length;
-    const loopNumber = completedLoop ? runtime.loop_number : runtime.loop_number;
-    const loopBalls = loopDeliveries(matchId, runtime.loop_number);
+    const loopBalls = await loopDeliveries(matchId, runtime.loop_number);
     const deliveries = loopBalls.map((ball) => ball.delivery);
     const state = computeMatchState(deliveries);
     const last = loopBalls[loopBalls.length - 1] || null;
@@ -91,19 +90,16 @@ function createMatchStore(liveDb, demoMatch, history) {
     };
   }
 
-  function listBallsSince(matchId, since) {
-    return ballsSince.all(matchId, since).map((row) => JSON.parse(row.payload));
+  async function listBallsSince(matchId, since) {
+    return (await ballsSince.all(matchId, since)).map((row) => JSON.parse(row.payload));
   }
 
-  function loopDeliveriesUntil(matchId, loopNumber, seq) {
-    return currentLoopBalls
-      .all(matchId, loopNumber)
-      .map((row) => JSON.parse(row.payload))
-      .filter((ball) => ball.seq <= seq);
+  async function loopDeliveriesUntil(matchId, loopNumber, seq) {
+    return (await loopDeliveries(matchId, loopNumber)).filter((ball) => ball.seq <= seq);
   }
 
-  function emitNextBall(matchId) {
-    const runtime = ensureRuntime(matchId);
+  async function emitNextBall(matchId) {
+    const runtime = await ensureRuntime(matchId);
     let index = runtime.next_delivery_index;
     let loopNumber = runtime.loop_number;
     const startingNewLoop = index >= demoMatch.deliveries.length;
@@ -114,7 +110,7 @@ function createMatchStore(liveDb, demoMatch, history) {
 
     const delivery = demoMatch.deliveries[index];
     const seq = runtime.last_seq + 1;
-    const previous = startingNewLoop ? [] : loopDeliveries(matchId, loopNumber).map((ball) => ball.delivery);
+    const previous = startingNewLoop ? [] : (await loopDeliveries(matchId, loopNumber)).map((ball) => ball.delivery);
     const deliveries = [...previous, delivery];
     const state = computeMatchState(deliveries);
 
@@ -140,12 +136,32 @@ function createMatchStore(liveDb, demoMatch, history) {
     const nextIndex = index + 1;
     const wrapped = nextIndex >= demoMatch.deliveries.length;
 
-    const tx = liveDb.transaction(() => {
-      insertBall.run(matchId, seq, loopNumber, index, JSON.stringify(payload), new Date().toISOString());
+    await liveDb.transaction(async (tx) => {
+      const insert = tx.prepare(`
+        INSERT INTO balls (match_id, seq, loop_number, delivery_index, payload, created_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `);
+      const pruneTx = tx.prepare(`
+        DELETE FROM balls WHERE match_id = ? AND seq < ?
+      `);
+      const oldestTx = tx.prepare(`
+        SELECT MIN(seq) AS oldest FROM balls WHERE match_id = ?
+      `);
+      const upsertTx = tx.prepare(`
+        INSERT INTO match_runtime (match_id, last_seq, next_delivery_index, loop_number, oldest_seq)
+        VALUES (@match_id, @last_seq, @next_delivery_index, @loop_number, @oldest_seq)
+        ON CONFLICT(match_id) DO UPDATE SET
+          last_seq = excluded.last_seq,
+          next_delivery_index = excluded.next_delivery_index,
+          loop_number = excluded.loop_number,
+          oldest_seq = excluded.oldest_seq
+      `);
+      await insert.run(matchId, seq, loopNumber, index, JSON.stringify(payload), new Date().toISOString());
       const oldestAllowed = Math.max(1, seq - config.ballRetention + 1);
-      prune.run(matchId, oldestAllowed);
-      const oldest = oldestSeqStmt.get(matchId).oldest || seq;
-      upsertRuntime.run({
+      await pruneTx.run(matchId, oldestAllowed);
+      const oldestRow = await oldestTx.get(matchId);
+      const oldest = (oldestRow && oldestRow.oldest) || seq;
+      await upsertTx.run({
         match_id: matchId,
         last_seq: seq,
         next_delivery_index: wrapped ? demoMatch.deliveries.length : nextIndex,
@@ -153,7 +169,6 @@ function createMatchStore(liveDb, demoMatch, history) {
         oldest_seq: oldest,
       });
     });
-    tx();
     return payload;
   }
 
