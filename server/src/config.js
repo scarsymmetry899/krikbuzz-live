@@ -29,7 +29,11 @@ module.exports = {
   liveDbPath: path.resolve(root, process.env.LIVE_DB_PATH || "./data/live.sqlite"),
   historyDbPath: path.resolve(root, process.env.HISTORY_DB_PATH || "./data/history.sqlite"),
   demoMatchPath: path.resolve(root, process.env.DEMO_MATCH_PATH || "./data/demo_match.json"),
-  simulatorEnabled: String(process.env.SIMULATOR_ENABLED ?? "true") !== "false",
+  onVercel: Boolean(process.env.VERCEL),
+  simulatorEnabled:
+    !process.env.VERCEL && String(process.env.SIMULATOR_ENABLED ?? "true") !== "false",
+  catchUpEnabled: Boolean(process.env.VERCEL) || process.env.CATCH_UP_ENABLED === "true",
+  catchUpMaxBalls: Number(process.env.CATCH_UP_MAX_BALLS || 20),
   simulatorIntervalMs: Number(process.env.SIMULATOR_INTERVAL_MS || 3000),
   ballRetention: Number(process.env.BALL_RETENTION || 5000),
   geminiApiKey: process.env.GEMINI_API_KEY || "",

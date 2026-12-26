@@ -30,6 +30,9 @@ function createMatchStore(liveDb, demoMatch, history) {
   const oldestSeqStmt = liveDb.prepare(`
     SELECT MIN(seq) AS oldest FROM balls WHERE match_id = ?
   `);
+  const lastBallMetaStmt = liveDb.prepare(`
+    SELECT seq, created_at AS "createdAt" FROM balls WHERE match_id = ? ORDER BY seq DESC LIMIT 1
+  `);
   const prune = liveDb.prepare(`
     DELETE FROM balls WHERE match_id = ? AND seq < ?
   `);
@@ -96,6 +99,10 @@ function createMatchStore(liveDb, demoMatch, history) {
 
   async function loopDeliveriesUntil(matchId, loopNumber, seq) {
     return (await loopDeliveries(matchId, loopNumber)).filter((ball) => ball.seq <= seq);
+  }
+
+  async function lastBallMeta(matchId) {
+    return lastBallMetaStmt.get(matchId);
   }
 
   async function emitNextBall(matchId) {
@@ -178,6 +185,7 @@ function createMatchStore(liveDb, demoMatch, history) {
     snapshot,
     listBallsSince,
     loopDeliveriesUntil,
+    lastBallMeta,
     emitNextBall,
   };
 }

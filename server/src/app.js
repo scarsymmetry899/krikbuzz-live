@@ -19,7 +19,10 @@ function wrap(handler) {
   };
 }
 
-function createApp({ liveDb, matchStore, history, commentary, provider }) {
+function createApp({ liveDb, matchStore, history, commentary, provider, catchUpMatch }) {
+  async function catchUp(matchId) {
+    if (catchUpMatch) await catchUpMatch(matchId);
+  }
   const app = express();
   const hub = createHub();
   const pitchTags = createPitchTagStore(liveDb);
@@ -124,6 +127,7 @@ function createApp({ liveDb, matchStore, history, commentary, provider }) {
   });
 
   app.get("/api/matches", wrap(async (_req, res) => {
+    await catchUp("demo");
     const snap = await matchStore.snapshot("demo");
     res.json({
       matches: [
@@ -143,11 +147,13 @@ function createApp({ liveDb, matchStore, history, commentary, provider }) {
 
   app.get("/api/matches/:id", wrap(async (req, res) => {
     if (req.params.id !== "demo") return res.status(404).json({ error: "match not found" });
+    await catchUp("demo");
     res.json(await matchStore.snapshot("demo"));
   }));
 
   app.get("/api/matches/:id/balls", wrap(async (req, res) => {
     if (req.params.id !== "demo") return res.status(404).json({ error: "match not found" });
+    await catchUp("demo");
     const since = Number(req.query.since ?? 0);
     if (!Number.isFinite(since) || since < 0) {
       return res.status(400).json({ error: "since must be a non-negative integer" });
@@ -218,6 +224,7 @@ function createApp({ liveDb, matchStore, history, commentary, provider }) {
 
   app.get("/api/matches/:id/recap", wrap(async (req, res) => {
     if (req.params.id !== "demo") return res.status(404).json({ error: "match not found" });
+    await catchUp("demo");
     const since = Number(req.query.since ?? 0);
     if (!Number.isFinite(since) || since < 0) {
       return res.status(400).json({ error: "since must be a non-negative integer" });
@@ -228,6 +235,7 @@ function createApp({ liveDb, matchStore, history, commentary, provider }) {
 
   app.post("/api/matches/:id/predictions", requireAuth, wrap(async (req, res) => {
     if (req.params.id !== "demo") return res.status(404).json({ error: "match not found" });
+    await catchUp("demo");
     const innings = Number(req.body?.innings);
     const over = Number(req.body?.over);
     const bucket = String(req.body?.bucket || "");
@@ -238,6 +246,7 @@ function createApp({ liveDb, matchStore, history, commentary, provider }) {
 
   app.get("/api/matches/:id/predictions", requireAuth, wrap(async (req, res) => {
     if (req.params.id !== "demo") return res.status(404).json({ error: "match not found" });
+    await catchUp("demo");
     res.json({ open: await predictions.open("demo"), picks: await predictions.listUser("demo", req.user.id) });
   }));
 
@@ -248,11 +257,13 @@ function createApp({ liveDb, matchStore, history, commentary, provider }) {
 
   app.get("/api/matches/:id/chat", wrap(async (req, res) => {
     if (req.params.id !== "demo") return res.status(404).json({ error: "match not found" });
+    await catchUp("demo");
     res.json({ messages: await chat.list("demo") });
   }));
 
   app.post("/api/matches/:id/chat", requireAuth, wrap(async (req, res) => {
     if (req.params.id !== "demo") return res.status(404).json({ error: "match not found" });
+    await catchUp("demo");
     const now = Date.now();
     const hits = (chatHits.get(req.user.id) || []).filter((time) => now - time < 10000);
     if (hits.length >= 5) {
@@ -270,6 +281,7 @@ function createApp({ liveDb, matchStore, history, commentary, provider }) {
   const askHits = new Map();
   app.post("/api/matches/:id/ask", wrap(async (req, res) => {
     if (req.params.id !== "demo") return res.status(404).json({ error: "match not found" });
+    await catchUp("demo");
     await new Promise((resolve, reject) => {
       authOptional(req, res, (error) => (error ? reject(error) : resolve()));
     });
@@ -340,6 +352,7 @@ function createApp({ liveDb, matchStore, history, commentary, provider }) {
       }
       const client = { ws, matchId, lastSeq: since, replaying: true, queue: [] };
       hub.add(client);
+      await catchUp(matchId);
       const missed = await matchStore.listBallsSince(matchId, since);
       const snap = await matchStore.snapshot(matchId);
       hub.send(client, {

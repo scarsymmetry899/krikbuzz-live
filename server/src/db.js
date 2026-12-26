@@ -1,10 +1,9 @@
 const fs = require("fs");
 const path = require("path");
-const Database = require("better-sqlite3");
 const config = require("./config");
 const { hashPassword } = require("./auth");
-const { openSqliteStore } = require("./storage/sqliteStore");
 const { openPostgresStore } = require("./storage/postgresStore");
+const { openHistoryWithSqlJs } = require("./historySqlJs");
 
 function liveDatabaseUrl() {
   return String(process.env.DATABASE_URL || "").trim();
@@ -67,7 +66,7 @@ async function openLiveDb() {
   const databaseUrl = liveDatabaseUrl();
   const db = databaseUrl
     ? await openPostgresStore(databaseUrl)
-    : openSqliteStore(requestedLiveDbPath());
+    : require("./storage/sqliteStore").openSqliteStore(requestedLiveDbPath());
   await seedUsers(db);
   await resolveTokenSecret(db);
   return db;
@@ -79,8 +78,18 @@ function openHistoryDb() {
       `History database missing at ${config.historyDbPath}. Run python3 scripts/build_history.py`
     );
   }
+  const Database = require("better-sqlite3");
   const db = new Database(config.historyDbPath, { readonly: true, fileMustExist: true });
   return db;
 }
 
-module.exports = { openLiveDb, openHistoryDb, liveDatabaseUrl, resolveTokenSecret };
+async function openHistoryDbAsync() {
+  try {
+    return openHistoryDb();
+  } catch (error) {
+    if (!fs.existsSync(config.historyDbPath)) throw error;
+    return openHistoryWithSqlJs(config.historyDbPath);
+  }
+}
+
+module.exports = { openLiveDb, openHistoryDb, openHistoryDbAsync, liveDatabaseUrl, resolveTokenSecret };

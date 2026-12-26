@@ -128,6 +128,10 @@ Read endpoints for the demo match are public so a contract check can fetch balls
 
 The demo loops forever. The live database keeps the latest `BALL_RETENTION` balls (default 5000) and deletes older ones. Sequence numbers still increase. A client whose `since` is inside that window gets every missed ball. A client away longer than the window cannot recover the pruned balls; the UI then continues from the balls that remain. 5000 balls is about 4 hours of this replay.
 
+## Vercel
+
+`vercel.json` builds the Vite client and sends API traffic to `api/index.js`. On Vercel the background simulator is off. Each match request advances any balls that are due, and the client polls `GET /api/matches/demo/balls` if the WebSocket is down or quiet. Set `DATABASE_URL` and `TOKEN_SECRET` in the Vercel project. `GEMINI_API_KEY` stays optional.
+
 ## Hosting
 
 When `DATABASE_URL` is set, live data is stored in Postgres. The server creates the tables on startup and enables row level security on each public table. When `DATABASE_URL` is unset, the app keeps the SQLite fallback. If the app folder is read-only, SQLite writes `/tmp/krikbuzz-live.sqlite`.

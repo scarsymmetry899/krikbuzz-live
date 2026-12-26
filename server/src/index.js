@@ -1,22 +1,9 @@
 const config = require("./config");
-const { openLiveDb, openHistoryDb } = require("./db");
-const { createHistory } = require("./history");
-const { loadDemoMatch, createMatchStore } = require("./matchStore");
-const { createApp } = require("./app");
-const { createProvider } = require("./provider");
-const { createCommentary } = require("./commentary");
+const { createRuntime } = require("./runtime");
 
 async function start() {
-  const liveDb = await openLiveDb();
-  const historyDb = openHistoryDb();
-  const history = createHistory(historyDb);
-  const demoMatch = loadDemoMatch();
-  const matchStore = createMatchStore(liveDb, demoMatch, history);
-  await matchStore.ensureRuntime("demo");
-  const provider = createProvider();
-  const commentary = await createCommentary({ liveDb, history, matchStore, provider });
-  commentary.prewarm();
-  const { server, hub, wss, settleAndBroadcast } = createApp({ liveDb, matchStore, history, commentary, provider });
+  const runtime = await createRuntime();
+  const { server, hub, wss, liveDb, matchStore, commentary, settleAndBroadcast, demoMatch } = runtime;
 
   let timer = null;
   let emitting = false;
@@ -67,7 +54,7 @@ async function start() {
   }
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
-  return { server, liveDb, matchStore, hub };
+  return runtime;
 }
 
 if (require.main === module) {

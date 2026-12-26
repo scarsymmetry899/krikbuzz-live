@@ -1,7 +1,6 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const Database = require("better-sqlite3");
 const { SQLITE_SCHEMA } = require("./schema");
 
 function createQueue() {
@@ -68,6 +67,7 @@ function wrapStatement(stmt, enqueue, inTx) {
 }
 
 function openSqliteStore(requestedPath) {
+  const Database = require("better-sqlite3");
   const liveDbPath = resolveLiveDbPath(requestedPath);
   const db = new Database(liveDbPath);
   db.pragma("journal_mode = WAL");
