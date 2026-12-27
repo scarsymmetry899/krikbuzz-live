@@ -91,6 +91,7 @@ function createApp({ liveDb, matchStore, history, commentary, provider, catchUpM
   }
 
   app.get("/api/health", (_req, res) => {
+    res.setHeader("x-krikbuzz-websocket", process.env.VERCEL ? "0" : "1");
     res.json({ status: "ok" });
   });
 
@@ -147,6 +148,7 @@ function createApp({ liveDb, matchStore, history, commentary, provider, catchUpM
 
   app.get("/api/matches/:id", wrap(async (req, res) => {
     if (req.params.id !== "demo") return res.status(404).json({ error: "match not found" });
+    res.setHeader("x-krikbuzz-websocket", process.env.VERCEL ? "0" : "1");
     await catchUp("demo");
     res.json(await matchStore.snapshot("demo"));
   }));

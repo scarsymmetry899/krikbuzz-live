@@ -8,12 +8,17 @@ function getRuntime() {
 }
 
 function restoreRequestUrl(req) {
-  const original =
-    req.headers["x-forwarded-uri"] ||
-    req.headers["x-vercel-original-url"] ||
-    req.headers["x-invoke-path"];
-  if (typeof original === "string" && original.startsWith("/")) {
+  const candidates = [
+    req.headers["x-forwarded-uri"],
+    req.headers["x-vercel-original-url"],
+    req.headers["x-invoke-path"],
+    req.headers["x-matched-path"],
+  ];
+  for (const original of candidates) {
+    if (typeof original !== "string" || !original.startsWith("/")) continue;
+    if (original === "/api/index" || original.startsWith("/api/index?")) continue;
     req.url = original;
+    return;
   }
 }
 

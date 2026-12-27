@@ -396,6 +396,10 @@ function MatchCentre({ user, onLogout }) {
 
     let lastBallAt = Date.now();
     let pollTimer;
+    let pollHealthy = false;
+    let wsDisabled = false;
+    let wsFailures = 0;
+    let socketOpenedAt = 0;
 
     function applyPitchTag(deliveryIndex, tag) {
       setPitchTags((prev) => {
@@ -463,16 +467,26 @@ function MatchCentre({ user, onLogout }) {
       }
     }
 
+    function markFollowing() {
+      catchingRef.current = false;
+      setConnection("live");
+    }
+
     function connect() {
-      if (closed) return;
-      const reconnecting = Boolean(lastSeqRef.current);
+      if (closed || wsDisabled) return;
+      const reconnecting = Boolean(lastSeqRef.current) && !pollHealthy;
       recapSeqRef.current = lastSeqRef.current;
-      setConnection(reconnecting ? "reconnecting" : "connecting");
-      catchingRef.current = true;
+      if (!pollHealthy) setConnection(reconnecting ? "reconnecting" : "connecting");
+      catchingRef.current = !pollHealthy;
       setMissedBalls([]);
       const protocol = window.location.protocol === "https:" ? "wss" : "ws";
+      socketOpenedAt = 0;
       socket = new WebSocket(`${protocol}://${window.location.host}/ws?matchId=demo&since=${lastSeqRef.current}`);
-      socket.addEventListener("open", () => setConnection("catching-up"));
+      socket.addEventListener("open", () => {
+        socketOpenedAt = Date.now();
+        wsFailures = 0;
+        if (!pollHealthy) setConnection("catching-up");
+      });
       socket.addEventListener("message", (event) => {
         const msg = JSON.parse(event.data);
         if (msg.type === "ball") {
@@ -510,11 +524,23 @@ function MatchCentre({ user, onLogout }) {
         }
       });
       socket.addEventListener("close", () => {
-        if (closed) return;
-        setConnection("reconnecting");
-        retry = setTimeout(connect, 1000);
+        if (closed || wsDisabled) return;
+        const opened = socketOpenedAt > 0;
+        const immediate = !opened || Date.now() - socketOpenedAt < 1500;
+        if (!opened || immediate) wsFailures += 1;
+        else wsFailures = 0;
+        if (!opened && pollHealthy && wsFailures >= 2) {
+          wsDisabled = true;
+          markFollowing();
+          return;
+        }
+        if (!pollHealthy) setConnection("reconnecting");
+        const delay = opened ? 1000 : Math.min(8000, 1000 * 2 ** Math.max(0, wsFailures - 1));
+        retry = setTimeout(connect, delay);
       });
-      socket.addEventListener("error", () => setConnection("reconnecting"));
+      socket.addEventListener("error", () => {
+        if (!pollHealthy) setConnection("reconnecting");
+      });
     }
 
     async function pollBalls() {
@@ -525,22 +551,39 @@ function MatchCentre({ user, onLogout }) {
       try {
         const body = await api(`/api/matches/demo/balls?since=${lastSeqRef.current}`);
         if (closed) return;
+        pollHealthy = true;
         const incoming = body.balls || [];
         if (incoming.length) {
-          catchingRef.current = false;
-          setConnection("live");
           for (const ball of incoming) applyBall(ball);
           setLiveTick((value) => value + 1);
-        } else if (!socketOpen) {
-          setConnection("live");
         }
+        if (!socket || socket.readyState !== WebSocket.OPEN) markFollowing();
       } catch {
-        if (!socketOpen) setConnection("reconnecting");
+        pollHealthy = false;
+        if (!socket || socket.readyState !== WebSocket.OPEN) setConnection("reconnecting");
       }
     }
 
-    connect();
-    pollTimer = setInterval(pollBalls, 2800);
+    async function startFeed() {
+      try {
+        const health = await fetch("/api/health");
+        if (health.headers.get("x-krikbuzz-websocket") === "0") {
+          wsDisabled = true;
+        }
+      } catch {
+        // Fall through to the normal WebSocket attempt.
+      }
+      if (closed) return;
+      if (wsDisabled) {
+        markFollowing();
+        pollBalls();
+      } else {
+        connect();
+      }
+      pollTimer = setInterval(pollBalls, 2800);
+    }
+
+    startFeed();
     return () => {
       closed = true;
       clearTimeout(retry);
