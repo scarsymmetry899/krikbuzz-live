@@ -161,12 +161,12 @@ function createApp({ liveDb, matchStore, history, commentary, provider, catchUpM
       return res.status(400).json({ error: "since must be a non-negative integer" });
     }
     const stored = await matchStore.listBallsSince("demo", since);
-    const balls = [];
-    for (const ball of stored) {
-      const withCommentary = commentary ? await commentary.attach(ball) : ball;
-      const tag = await pitchTags.get("demo", ball.deliveryIndex);
-      balls.push(tag ? { ...withCommentary, pitchTag: tag } : withCommentary);
-    }
+    const withCommentary = commentary ? await commentary.attachMany("demo", stored, since) : stored;
+    const tags = await pitchTags.listMap("demo");
+    const balls = withCommentary.map((ball) => {
+      const tag = tags.get(ball.deliveryIndex);
+      return tag ? { ...ball, pitchTag: tag } : ball;
+    });
     const snap = await matchStore.snapshot("demo");
     res.json({
       balls,
@@ -357,13 +357,14 @@ function createApp({ liveDb, matchStore, history, commentary, provider, catchUpM
       await catchUp(matchId);
       const missed = await matchStore.listBallsSince(matchId, since);
       const snap = await matchStore.snapshot(matchId);
+      const commentaryBySeq = commentary ? await commentary.listMap(matchId, since) : null;
       hub.send(client, {
         type: "hello",
         matchId,
         since,
         lastSeq: snap.lastSeq,
       });
-      hub.replayThenLive(client, missed, (seq) => (commentary ? commentary.get(matchId, seq) : null));
+      hub.replayThenLive(client, missed, (seq) => (commentaryBySeq ? commentaryBySeq.get(Number(seq)) || null : null));
       ws.on("close", () => hub.remove(client));
       ws.on("error", () => hub.remove(client));
     })().catch(() => {

@@ -35,6 +35,9 @@ async function createCommentary({ liveDb, history, matchStore, provider }) {
     ON CONFLICT(match_id, seq) DO UPDATE SET text = excluded.text, source = excluded.source, facts_json = excluded.facts_json
   `);
   const readCommentary = liveDb.prepare("SELECT text, source, facts_json FROM commentary WHERE match_id = ? AND seq = ?");
+  const listCommentarySince = liveDb.prepare(
+    "SELECT seq, text, source, facts_json FROM commentary WHERE match_id = ? AND seq > ? ORDER BY seq ASC"
+  );
 
   const knownNames = matchStore.demoMatch.players.map((player) => player.name);
   const demo = matchStore.demoMatch;
@@ -309,18 +312,39 @@ async function createCommentary({ liveDb, history, matchStore, provider }) {
     return queue;
   }
 
-  async function get(matchId, seq) {
-    const row = await readCommentary.get(matchId, seq);
+  function commentaryFromRow(row) {
     if (!row) return null;
     return { text: row.text, source: row.source, facts: JSON.parse(row.facts_json) };
   }
 
-  async function attach(ball) {
-    const row = await get(ball.matchId, ball.seq);
+  function attachRow(ball, row) {
     return {
       ...ball,
       commentary: row ? { text: row.text, source: row.source, historyScope: row.facts.historyScope || null } : null,
     };
+  }
+
+  async function get(matchId, seq) {
+    return commentaryFromRow(await readCommentary.get(matchId, seq));
+  }
+
+  async function listMap(matchId, since = 0) {
+    const rows = await listCommentarySince.all(matchId, since);
+    const map = new Map();
+    for (const row of rows) {
+      map.set(Number(row.seq), commentaryFromRow(row));
+    }
+    return map;
+  }
+
+  async function attach(ball) {
+    return attachRow(ball, await get(ball.matchId, ball.seq));
+  }
+
+  async function attachMany(matchId, balls, since = 0) {
+    if (!balls.length) return [];
+    const map = await listMap(matchId, since);
+    return balls.map((ball) => attachRow(ball, map.get(Number(ball.seq)) || null));
   }
 
   function factsForBall(ball) {
@@ -329,7 +353,21 @@ async function createCommentary({ liveDb, history, matchStore, provider }) {
 
   loadSeed();
 
-  return { schedule, get, attach, factsForBall, factsForIndex, lineForIndex, prewarm, provider, wordIndex, prepareLine, rephrase };
+  return {
+    schedule,
+    get,
+    listMap,
+    attach,
+    attachMany,
+    factsForBall,
+    factsForIndex,
+    lineForIndex,
+    prewarm,
+    provider,
+    wordIndex,
+    prepareLine,
+    rephrase,
+  };
 }
 
 module.exports = { createCommentary, seedPath };
