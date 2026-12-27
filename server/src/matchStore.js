@@ -38,18 +38,16 @@ function createMatchStore(liveDb, demoMatch, history) {
   `);
 
   async function ensureRuntime(matchId) {
-    let row = await getRuntime.get(matchId);
-    if (!row) {
-      await upsertRuntime.run({
-        match_id: matchId,
-        last_seq: 0,
-        next_delivery_index: 0,
-        loop_number: 1,
-        oldest_seq: 1,
-      });
-      row = await getRuntime.get(matchId);
-    }
-    return row;
+    const row = await getRuntime.get(matchId);
+    if (row) return row;
+    await upsertRuntime.run({
+      match_id: matchId,
+      last_seq: 0,
+      next_delivery_index: 0,
+      loop_number: 1,
+      oldest_seq: 1,
+    });
+    return getRuntime.get(matchId);
   }
 
   async function loopDeliveries(matchId, loopNumber) {
