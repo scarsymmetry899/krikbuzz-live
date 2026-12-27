@@ -134,8 +134,42 @@ function liveHeadToHead(snapshot, history) {
   };
 }
 
+function inningsLeaders(innings) {
+  return (innings || []).map((item) => ({
+    innings: item.innings,
+    battingTeam: item.battingTeam,
+    bowlingTeam: item.bowlingTeam,
+    batting: [...(item.batting || [])].sort((a, b) => b.runs - a.runs).slice(0, 3).map((row) => ({
+      name: row.name,
+      runs: row.runs,
+      balls: row.balls,
+    })),
+    bowling: [...(item.bowling || [])]
+      .sort((a, b) => b.wickets - a.wickets || a.runs - b.runs)
+      .slice(0, 3)
+      .map((row) => ({
+        name: row.name,
+        wickets: row.wickets,
+        runs: row.runs,
+        overs: row.overs,
+      })),
+  }));
+}
+
 function liveFacts(snapshot, balls) {
-  const recent = balls.slice(-12).map((ball) => ball.commentary?.shortText || ball.commentary?.text || ball.espn?.shortText).filter(Boolean);
+  const recent = balls
+    .slice(-10)
+    .map((ball) => ball.commentary?.shortText || ball.commentary?.text || ball.espn?.shortText)
+    .filter(Boolean);
+  const lastBalls = balls.slice(-10).map((ball) => ({
+    seq: ball.seq,
+    over: ball.delivery ? `${ball.delivery.overNo}.${ball.delivery.deliveryInOver}` : null,
+    striker: ball.delivery?.striker || null,
+    bowler: ball.delivery?.bowler || null,
+    runs: ball.delivery ? teamRuns(ball.delivery) : null,
+    wicket: ball.delivery?.wicketType || null,
+    text: ball.commentary?.shortText || ball.commentary?.text || ball.espn?.shortText || null,
+  }));
   const topBat = (snapshot.innings || [])
     .flatMap((innings) => innings.batting || [])
     .sort((a, b) => b.runs - a.runs)[0];
@@ -152,11 +186,19 @@ function liveFacts(snapshot, balls) {
     tossWinner: snapshot.tossWinner,
     tossDecision: snapshot.tossDecision,
     current: snapshot.current,
+    currentBatters: {
+      striker: snapshot.current?.striker || null,
+      nonStriker: snapshot.current?.nonStriker || null,
+    },
+    currentBowler: snapshot.current?.bowler || null,
+    inningsLeaders: inningsLeaders(snapshot.innings),
     topBat,
     topBowl,
     squads: snapshot.squads,
     recent,
+    lastBalls,
     startDate: snapshot.startDate,
+    startTime: snapshot.startDate,
     preMatchNote: snapshot.preMatchNote,
   };
 }
@@ -259,20 +301,21 @@ function suggestionsFor(snapshot) {
 
 async function answerLiveQuestion({ question, snapshot, balls, provider }) {
   const computed = deterministicLiveAnswer(question, snapshot, balls);
-  if (!provider || provider.name === "none" || !String(question || "").trim()) {
+  if (!provider || provider.name === "none" || typeof provider.complete !== "function" || !String(question || "").trim()) {
     return { ...computed, source: "code" };
   }
   try {
     const facts = liveFacts(snapshot, balls);
     const prompt = [
-      "Answer the fan using only these cricket match facts. Do not invent numbers.",
+      "You are a cricket analyst for Krikbuzz Live. Answer the fan using only these cricket match facts. Do not invent numbers, players, or events.",
+      "This may be a live, completed, or upcoming match. Tactical, pre-match, and open-ended questions still need a grounded answer.",
       JSON.stringify(facts),
       `Question: ${question}`,
-      `If unsure, reply with: ${computed.answer}`,
+      `If the facts cannot support a better answer, reply with: ${computed.answer}`,
     ].join("\n");
-    const reply = String((await provider.complete(prompt)) || "").trim();
+    const reply = String((await provider.complete(prompt, { maxOutputTokens: 320, temperature: 0.45 })) || "").trim();
     if (!reply) return { ...computed, source: "code" };
-    return { answer: reply, suggestions: computed.suggestions, source: provider.name };
+    return { answer: reply, suggestions: computed.suggestions, source: "gemini", kind: "ai" };
   } catch {
     return { ...computed, source: "code" };
   }
@@ -376,6 +419,7 @@ module.exports = {
   liveHeadToHead,
   answerLiveQuestion,
   deterministicLiveAnswer,
+  liveFacts,
   attachScores,
   attachScoresFast,
 };

@@ -20,24 +20,45 @@ function createProvider(options = {}) {
 }
 
 function createFakeProvider(fake = {}) {
-  const state = { calls: 0 };
+  const state = { calls: 0, lastPrompt: "", lastOptions: {} };
   return {
     name: "fake",
     get calls() {
       return state.calls;
     },
-    async complete(prompt) {
+    get lastPrompt() {
+      return state.lastPrompt;
+    },
+    get lastOptions() {
+      return state.lastOptions;
+    },
+    async complete(prompt, options = {}) {
       state.calls += 1;
+      state.lastPrompt = prompt;
+      state.lastOptions = options || {};
       if (fake.delayMs) await new Promise((resolve) => setTimeout(resolve, fake.delayMs));
       if (fake.fail) {
         const error = new Error("fake failure");
         error.status = fake.status || 500;
         throw error;
       }
-      if (typeof fake.reply === "function") return fake.reply(prompt);
+      if (typeof fake.reply === "function") return fake.reply(prompt, options);
       return fake.reply || "A plain line with no extra claim.";
     },
   };
+}
+
+function logGeminiFailure(error) {
+  if (error && error.status) {
+    console.warn(`gemini ${error.status}`);
+    return;
+  }
+  const message = error && error.message ? String(error.message) : "gemini request failed";
+  if (config.geminiApiKey && message.includes(config.geminiApiKey)) {
+    console.warn("gemini request failed");
+    return;
+  }
+  console.warn(message);
 }
 
 function createGeminiProvider() {
@@ -47,31 +68,41 @@ function createGeminiProvider() {
     get calls() {
       return state.calls;
     },
-    async complete(prompt) {
+    async complete(prompt, options = {}) {
       state.calls += 1;
       const model = config.geminiModel;
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-      const response = await fetch(url, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-goog-api-key": config.geminiApiKey,
-        },
-        body: JSON.stringify({
-          contents: [{ role: "user", parts: [{ text: prompt }] }],
-          generationConfig: { maxOutputTokens: 120, temperature: 0.4 },
-        }),
-      });
-      if (!response.ok) {
-        const error = new Error(`gemini ${response.status}`);
-        error.status = response.status;
+      const generationConfig = {
+        maxOutputTokens: Number.isFinite(Number(options.maxOutputTokens)) ? Number(options.maxOutputTokens) : 450,
+        temperature: Number.isFinite(Number(options.temperature)) ? Number(options.temperature) : 0.4,
+      };
+      if (options.responseMimeType) generationConfig.responseMimeType = options.responseMimeType;
+      try {
+        const response = await fetch(url, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-goog-api-key": config.geminiApiKey,
+          },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: prompt }] }],
+            generationConfig,
+          }),
+        });
+        if (!response.ok) {
+          const error = new Error(`gemini ${response.status}`);
+          error.status = response.status;
+          throw error;
+        }
+        const body = await response.json();
+        const text = body?.candidates?.[0]?.content?.parts?.map((part) => part.text).join(" ") || "";
+        return text.trim();
+      } catch (error) {
+        logGeminiFailure(error);
         throw error;
       }
-      const body = await response.json();
-      const text = body?.candidates?.[0]?.content?.parts?.map((part) => part.text).join(" ") || "";
-      return text.trim();
     },
   };
 }
 
-module.exports = { createProvider, createFakeProvider };
+module.exports = { createProvider, createFakeProvider, createGeminiProvider };

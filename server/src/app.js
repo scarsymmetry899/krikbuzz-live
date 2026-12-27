@@ -14,6 +14,7 @@ const { createChatStore } = require("./chat");
 const { moderateMessage } = require("./moderation");
 const { parseMatchId } = require("./liveFeed");
 const { createLiveMatchService } = require("./liveMatch");
+const { createAiInsights } = require("./aiInsights");
 
 function wrap(handler) {
   return (req, res, next) => {
@@ -27,6 +28,7 @@ function createApp({ liveDb, matchStore, history, commentary, provider, catchUpM
     if (catchUpMatch) await catchUpMatch(matchId || "demo");
   }
   const liveMatches = liveFeed ? createLiveMatchService({ liveFeed, history }) : null;
+  const aiInsights = createAiInsights({ provider });
   const liveStore = liveMatches ? liveMatches.matchStoreFacade() : null;
   function storeFor(matchId) {
     return matchId === "demo" ? matchStore : liveStore;
@@ -106,7 +108,13 @@ function createApp({ liveDb, matchStore, history, commentary, provider, catchUpM
 
   app.get("/api/health", (_req, res) => {
     res.setHeader("x-krikbuzz-websocket", process.env.VERCEL ? "0" : "1");
-    res.json({ status: "ok" });
+    res.json({
+      status: "ok",
+      ai: {
+        provider: provider?.name || "none",
+        model: config.geminiModel,
+      },
+    });
   });
 
   app.post("/api/auth/signup", wrap(async (req, res) => {
@@ -404,7 +412,7 @@ function createApp({ liveDb, matchStore, history, commentary, provider, catchUpM
     if (matchId !== "demo") {
       try {
         const result = await liveMatches.ask(matchId, question, provider);
-        return res.json({ answer: result.answer, suggestions: result.suggestions || [] });
+        return res.json({ answer: result.answer, suggestions: result.suggestions || [], source: result.source || "code" });
       } catch (error) {
         return res.status(error.status || 502).json({ error: error.status === 404 ? "match not found" : "Live match feed is unavailable" });
       }
@@ -432,7 +440,45 @@ function createApp({ liveDb, matchStore, history, commentary, provider, catchUpM
       tossDecision: matchStore.demoMatch.tossDecision,
       pitchTag: lastIndex == null ? null : await pitchTags.get("demo", lastIndex),
     });
-    res.json({ answer: result.answer, suggestions: result.suggestions || [] });
+    res.json({ answer: result.answer, suggestions: result.suggestions || [], source: result.source || "code" });
+  }));
+
+  app.get("/api/matches/:id/ai-insights", wrap(async (req, res) => {
+    const matchId = req.params.id;
+    if (!knownMatch(matchId)) return res.status(404).json({ error: "match not found" });
+    const refresh = String(req.query.refresh || "") === "1";
+    if (matchId === "demo") {
+      await catchUp("demo");
+      const snap = await matchStore.snapshot("demo");
+      const deliveries = snap.lastBall
+        ? (await matchStore.loopDeliveriesUntil("demo", snap.lastBall.loopNumber, snap.lastBall.seq)).map((ball) => ball.delivery)
+        : [];
+      const lastIndex = snap.lastBall?.deliveryIndex;
+      const insights = await aiInsights.getInsights({
+        matchId,
+        snapshot: snap,
+        balls: [],
+        refresh,
+        extras: {
+          deliveries,
+          ground: matchStore.demoMatch.ground,
+          pitchTag: lastIndex == null ? null : await pitchTags.get("demo", lastIndex),
+        },
+      });
+      return res.json(insights);
+    }
+    try {
+      const pack = await liveMatches.load(matchId);
+      const insights = await aiInsights.getInsights({
+        matchId,
+        snapshot: pack.snapshot,
+        balls: pack.balls,
+        refresh,
+      });
+      return res.json(insights);
+    } catch (error) {
+      return res.status(error.status || 502).json({ error: error.status === 404 ? "match not found" : "Live match feed is unavailable" });
+    }
   }));
 
   app.use("/api", (_req, res) => {

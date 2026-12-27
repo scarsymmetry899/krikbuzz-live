@@ -40,7 +40,11 @@ describe("contract", () => {
   it("GET /api/health", async () => {
     const { res, body } = await json("/api/health");
     assert.equal(res.status, 200);
-    assert.deepEqual(body, { status: "ok" });
+    assert.equal(body.status, "ok");
+    assert.equal(typeof body.ai?.provider, "string");
+    assert.equal(typeof body.ai?.model, "string");
+    assert.ok(body.ai.model.length > 0);
+    assert.equal(body.ai.apiKey, undefined);
   });
 
   it("signs up a fan and logs in with a bearer token", async () => {

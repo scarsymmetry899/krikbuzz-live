@@ -27,6 +27,24 @@ function shortName(name) {
   return name.split(" ").at(-1);
 }
 
+function realPlayerName(...candidates) {
+  for (const candidate of candidates) {
+    const value = String(candidate || "").trim();
+    if (value && !/^(bowler|batter|striker|non-striker)$/i.test(value)) return value;
+  }
+  return "";
+}
+
+function namedBall(ball, match) {
+  if (!ball) return null;
+  return {
+    ...ball,
+    striker: realPlayerName(ball.striker, match?.current?.striker, match?.lastBall?.delivery?.striker),
+    nonStriker: realPlayerName(ball.nonStriker, match?.current?.nonStriker, match?.lastBall?.delivery?.nonStriker),
+    bowler: realPlayerName(ball.bowler, match?.current?.bowler, match?.lastBall?.delivery?.bowler),
+  };
+}
+
 function momentKind(ball) {
   if (!ball) return null;
   if (ball.runsOffBat === 6 && !ball.wicketType) return "six";
@@ -41,47 +59,55 @@ function momentKind(ball) {
 
 function eventLine(ball) {
   if (!ball) return "Waiting for the first ball";
-  const who = `${shortName(ball.bowler)} to ${shortName(ball.striker)}`;
+  const bowler = realPlayerName(ball.bowler);
+  const striker = realPlayerName(ball.striker);
+  const who = bowler && striker ? `${shortName(bowler)} to ${shortName(striker)}` : shortName(bowler || striker);
+  const prefix = who ? `${who}: ` : "";
   if (ball.wicketType === "stumped") {
     return (
       <>
-        {who}: <Term name="Stumped" />
+        {prefix}
+        <Term name="Stumped" />
       </>
     );
   }
   if (ball.wicketType === "lbw") {
     return (
       <>
-        {who}: <Term name="LBW" />
+        {prefix}
+        <Term name="LBW" />
       </>
     );
   }
-  if (ball.wicketType) return `${who}: wicket`;
+  if (ball.wicketType) return `${prefix}wicket`;
   if (ball.wides) {
     return (
       <>
-        {who}: <Term name="Wide" />
+        {prefix}
+        <Term name="Wide" />
       </>
     );
   }
   if (ball.noballs) {
     return (
       <>
-        {who}: <Term name="No-ball" />
+        {prefix}
+        <Term name="No-ball" />
       </>
     );
   }
   if (ball.legbyes) {
     return (
       <>
-        {who}: <Term name="Leg bye" />
+        {prefix}
+        <Term name="Leg bye" />
       </>
     );
   }
-  if (ball.runsOffBat === 4) return `${who}: four`;
-  if (ball.runsOffBat === 6) return `${who}: six`;
-  if (ball.runsOffBat === 0) return `${who}: no run`;
-  return `${who}: ${ball.runsOffBat} run${ball.runsOffBat === 1 ? "" : "s"}`;
+  if (ball.runsOffBat === 4) return `${prefix}four`;
+  if (ball.runsOffBat === 6) return `${prefix}six`;
+  if (ball.runsOffBat === 0) return `${prefix}no run`;
+  return `${prefix}${ball.runsOffBat} run${ball.runsOffBat === 1 ? "" : "s"}`;
 }
 
 function connectionLabel(connection) {
@@ -397,6 +423,8 @@ function MatchCentre({ user, onLogout }) {
   const [match, setMatch] = useState(null);
   const [liveHistory, setLiveHistory] = useState(null);
   const [feed, setFeed] = useState([]);
+  const [insights, setInsights] = useState(null);
+  const [insightsBusy, setInsightsBusy] = useState(false);
   const [loadState, setLoadState] = useState("loading");
   const [error, setError] = useState("");
   const [connection, setConnection] = useState("connecting");
@@ -429,7 +457,7 @@ function MatchCentre({ user, onLogout }) {
   const recapSeqRef = useRef(0);
   if (!speakerRef.current) speakerRef.current = createSpeaker();
 
-  const deliveries = feed.map((ball) => ({ ...ball.delivery, deliveryIndex: ball.deliveryIndex }));
+  const deliveries = feed.map((ball) => ({ ...namedBall(ball.delivery, match), deliveryIndex: ball.deliveryIndex }));
 
   async function load(nextMatchId = matchId) {
     setLoadState("loading");
@@ -498,6 +526,29 @@ function MatchCentre({ user, onLogout }) {
     // Reload whenever the selected match changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [matchId]);
+
+  async function loadInsights(refresh = false) {
+    if (!matchId) return;
+    setInsightsBusy(true);
+    try {
+      const suffix = refresh ? "/ai-insights?refresh=1" : "/ai-insights";
+      const body = await api(matchApi(matchId, suffix));
+      setInsights(body);
+    } catch {
+      setInsights(null);
+    } finally {
+      setInsightsBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    setInsights(null);
+    if (!matchId || loadState === "loading" || loadState === "error") return undefined;
+    loadInsights(false);
+    return undefined;
+    // Refresh pulse when the match or latest ball changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [matchId, match?.lastSeq, loadState]);
 
   function selectMatch(nextId) {
     if (!nextId || nextId === matchId) return;
@@ -757,7 +808,7 @@ function MatchCentre({ user, onLogout }) {
   }, [loadState, matchId]);
 
   const lastRecord = feed[feed.length - 1] || null;
-  const last = lastRecord?.delivery || null;
+  const last = namedBall(lastRecord?.delivery || null, match);
   const overBalls = ballsInCurrentOver(deliveries);
   const partnership = currentPartnership(deliveries);
   const spell = bowlerSpell(deliveries, last?.bowler);
@@ -779,9 +830,16 @@ function MatchCentre({ user, onLogout }) {
     return keys;
   }, [catchingUp, missedBalls]);
 
-  const commentaryText =
+  const commentaryText = (
     (lastRecord && commentaryBySeq[lastRecord.seq]) ||
-    (last ? ballSentence(last).replace(`${last.striker} to ${last.bowler}`, `${last.bowler} to ${last.striker}`) : "Waiting for the first ball").replace(/<[^>]+>/g, " ");
+    (last
+      ? ballSentence(last).replace(`${last.striker} to ${last.bowler}`, `${last.bowler} to ${last.striker}`)
+      : "Waiting for the first ball")
+  )
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\bBowler to Batter\b/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
   const lastPitchTag = lastRecord ? pitchTags[lastRecord.deliveryIndex] : null;
   const lastPitchNote = last ? pitchNote(lastPitchTag) : "";
 
@@ -823,8 +881,8 @@ function MatchCentre({ user, onLogout }) {
   const pitch = (
     <PitchStrip
       balls={pitchBalls}
-      bowler={last?.bowler}
-      striker={last?.striker}
+      bowler={realPlayerName(last?.bowler, match?.current?.bowler)}
+      striker={realPlayerName(last?.striker, match?.current?.striker)}
       covered={covered}
       catchingUp={catchingUp}
       caption={catchCopy ? catchCopy.caption : lastPitchNote || "Balls in order, not where they pitched"}
@@ -910,6 +968,10 @@ function MatchCentre({ user, onLogout }) {
         </section>
       ) : null}
 
+      {match?.status === "scheduled" ? (
+        <AiMatchPulse insights={insights} busy={insightsBusy} onRefresh={() => loadInsights(true)} speaker={speakerRef.current} />
+      ) : null}
+
       <div className={`match-shell${match?.status === "scheduled" ? " is-prematch" : ""}`} id="main">
         {match?.status === "scheduled" ? (
           <div className="col-right">
@@ -974,7 +1036,7 @@ function MatchCentre({ user, onLogout }) {
             {pitch}
           </section>
 
-          <CreaseAndSpell partnership={partnership} spell={spell} striker={last?.striker} />
+          <CreaseAndSpell partnership={partnership} spell={spell} striker={last?.striker} currentBowler={match?.current?.bowler} />
           <Scorecard innings={currentInnings} striker={last?.striker} anchor="scorecard" />
         </div>
 
@@ -1014,6 +1076,7 @@ function MatchCentre({ user, onLogout }) {
             </div>
           ) : null}
           {commentary}
+          <AiMatchPulse insights={insights} busy={insightsBusy} onRefresh={() => loadInsights(true)} speaker={speakerRef.current} />
           <FeatureDock panel={panel} setPanel={setPanel} />
           <Momentum
             overs={overs}
@@ -1092,7 +1155,7 @@ function MatchCentre({ user, onLogout }) {
   );
 }
 
-function CreaseAndSpell({ partnership, spell, striker }) {
+function CreaseAndSpell({ partnership, spell, striker, currentBowler }) {
   const max = Math.max(1, ...(partnership?.batters.map((batter) => batter.runs) || [1]));
   const spellRuns = spell.slots.reduce((sum, slot) => sum + (slot?.runs || 0), 0);
   const spellWkts = spell.slots.reduce((sum, slot) => sum + (slot?.wickets || 0), 0);
@@ -1131,7 +1194,7 @@ function CreaseAndSpell({ partnership, spell, striker }) {
         </div>
         <div>
           <div className="spell-bowler-line">
-            <span className="spell-bowler-name">{spell.bowler || "Bowler"}</span>
+            <span className="spell-bowler-name">{realPlayerName(spell.bowler, currentBowler) || "—"}</span>
             <span className="spell-fig">
               {spellRuns}/{spellWkts}
             </span>
@@ -1210,7 +1273,7 @@ function HeadToHead({ history }) {
           <span className="section-meta">This match</span>
         </div>
         <p className="h2h-sentence">
-          {history.striker?.name || "Batter"} v {history.bowler?.name || "Bowler"}
+          {realPlayerName(history.striker?.name) || "—"} v {realPlayerName(history.bowler?.name) || "—"}
         </p>
         <div className="h2h-big-strip">
           <div className="h2h-stat">
@@ -1526,10 +1589,82 @@ function ListenBody({
   );
 }
 
+function bucketLabel(bucket) {
+  if (bucket === "0-5") return "0–5";
+  if (bucket === "11+") return "11+";
+  return "6–10";
+}
+
+function AiMatchPulse({ insights, busy, onRefresh, speaker }) {
+  const gemini = insights?.source === "gemini";
+  const win = insights?.winProbability;
+  const pctA = Number(win?.teamA?.pct ?? 50);
+  const projection = insights?.nextOverProjection;
+  function listen() {
+    if (!insights) return;
+    const keys = (insights.tacticalKeys || []).join(". ");
+    speaker?.speak(`${insights.headline}. ${keys}`, { replace: true });
+  }
+  return (
+    <section className="ai-pulse" aria-label="AI Match Pulse">
+      <div className="ai-pulse-head">
+        <div className="ai-pulse-title-row">
+          <h2 className="ai-pulse-title">AI Match Pulse</h2>
+          <span className={`ai-pulse-badge${gemini ? " is-gemini" : ""}`}>{gemini ? "Gemini AI" : "Match Snapshot"}</span>
+        </div>
+        <div className="ai-pulse-actions">
+          <button className="ai-pulse-btn" type="button" onClick={listen} disabled={!insights}>
+            Listen
+          </button>
+          <button className="ai-pulse-btn" type="button" onClick={onRefresh} disabled={busy}>
+            Refresh
+          </button>
+        </div>
+      </div>
+      {busy && !insights ? <p className="ai-pulse-status">Reading the match…</p> : null}
+      {insights ? (
+        <>
+          <p className="ai-pulse-headline">{insights.headline}</p>
+          {win ? (
+            <div className="ai-win">
+              <div className="ai-win-label">AI Win Probability</div>
+              <div className="ai-win-bar" role="img" aria-label={`${win.teamA.name} ${win.teamA.pct} percent, ${win.teamB.name} ${win.teamB.pct} percent`}>
+                <span className="ai-win-a" style={{ width: `${pctA}%` }} />
+              </div>
+              <div className="ai-win-teams">
+                <span>
+                  {win.teamA.name} {win.teamA.pct}%
+                </span>
+                <span>
+                  {win.teamB.name} {win.teamB.pct}%
+                </span>
+              </div>
+              {win.note ? <p className="ai-win-note">{win.note}</p> : null}
+            </div>
+          ) : null}
+          {projection ? (
+            <div className="ai-over-call">
+              <span className="ai-over-chip">AI Next-Over Call · {bucketLabel(projection.bucket)}</span>
+              <span className="ai-over-label">{projection.label}</span>
+              <p className="ai-over-rationale">{projection.rationale}</p>
+            </div>
+          ) : null}
+          <ul className="ai-pulse-keys">
+            {(insights.tacticalKeys || []).slice(0, 3).map((key) => (
+              <li key={key}>{key}</li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+    </section>
+  );
+}
+
 function AskBody({ listenOn, speaker, matchId }) {
   const [question, setQuestion] = useState("");
   const [asked, setAsked] = useState("");
   const [answer, setAnswer] = useState("");
+  const [answerSource, setAnswerSource] = useState("code");
   const [chips, setChips] = useState(["What is the score?", "Who is batting?", "Who won the toss?"]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -1553,10 +1688,12 @@ function AskBody({ listenOn, speaker, matchId }) {
     try {
       const result = await api(matchApi(matchId, "/ask"), { method: "POST", body: JSON.stringify({ question: next }) });
       setAnswer(result.answer);
+      setAnswerSource(result.source || "code");
       if (result.suggestions?.length) setChips(result.suggestions);
       if (listenOn) speaker.speak(result.answer, { replace: true });
     } catch (err) {
       setAnswer("");
+      setAnswerSource("code");
       setError(err.message);
     } finally {
       setBusy(false);
@@ -1598,6 +1735,12 @@ function AskBody({ listenOn, speaker, matchId }) {
         <div className="umpire-answer">
           <div className="umpire-q">You asked: “{asked}”</div>
           <p className="umpire-a">{answer}</p>
+          <div className="umpire-answer-meta">
+            {answerSource === "gemini" ? <span className="ai-pulse-badge is-gemini">Gemini AI</span> : null}
+            <button className="ai-pulse-btn" type="button" onClick={() => speaker?.speak(answer, { replace: true })}>
+              Listen
+            </button>
+          </div>
         </div>
       ) : null}
       <div className="umpire-chips">
