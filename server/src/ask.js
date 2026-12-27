@@ -441,10 +441,13 @@ async function answerQuestion(args) {
   try {
     const facts = demoAskFacts(args);
     const prompt = [
-      "You are a cricket analyst for Krikbuzz Live. Answer the fan using only these match facts. Do not invent scores, players, or events.",
+      "You are a sharp, grounded cricket analyst for Krikbuzz Live.",
+      "Answer in 2-3 concise sentences using ONLY the provided match JSON (scores, batters, bowlers, recent balls, venue, squads, status).",
+      "Do not invent numbers, players, or events that are not present in the facts.",
+      "For tactical, open-ended, or prediction questions such as \"What should India focus on in the powerplay?\" or \"What should the bowling captain change?\", reason directly from the actual players, venue, score, and recent overs in the facts.",
+      "Give a grounded analyst answer from the players, venue, score, and recent overs in the facts.",
       JSON.stringify(facts),
       `Question: ${args.question}`,
-      "Reply in 2-4 concise sentences. If the facts cannot support an answer, say what is known and avoid guessing.",
     ].join("\n");
     const reply = String((await provider.complete(prompt, { maxOutputTokens: 320, temperature: 0.45 })) || "").trim();
     if (!reply) return coded;

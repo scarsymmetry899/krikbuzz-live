@@ -3,7 +3,8 @@ const { teamRuns } = require("./scoring");
 const { liveFacts } = require("./liveMatch");
 const { pitchLabel } = require("./pitchTags");
 
-const CACHE_TTL_MS = 45_000;
+const CACHE_TTL_MS = 60_000;
+const LAST_GOOD_TTL_MS = 10 * 60 * 1000;
 const BUCKETS = new Set(["0-5", "6-10", "11+"]);
 
 function lastSeqBucket(snapshot) {
@@ -195,20 +196,37 @@ function insightFacts(matchId, snapshot, balls, extras = {}) {
   return liveFacts(snapshot, balls || []);
 }
 
+function isTransientGeminiError(error) {
+  const status = Number(error?.status);
+  return status === 429 || status === 503;
+}
+
 function createAiInsights({ provider } = {}) {
   const cache = new Map();
+  const lastGoodByMatch = new Map();
+
+  function remember(matchId, value) {
+    cache.set(matchId, { at: Date.now(), value });
+    if (value?.source === "gemini") {
+      lastGoodByMatch.set(matchId, { at: Date.now(), value });
+    }
+  }
+
+  function lastGoodInsight(matchId) {
+    const lastGood = lastGoodByMatch.get(matchId);
+    if (!lastGood || Date.now() - lastGood.at >= LAST_GOOD_TTL_MS) return null;
+    return lastGood.value;
+  }
 
   async function getInsights({ matchId, snapshot, balls, refresh = false, extras = {} }) {
-    const bucket = lastSeqBucket(snapshot);
-    const key = `${matchId}:${bucket}`;
-    const cached = cache.get(key);
+    const cached = cache.get(matchId);
     if (!refresh && cached && Date.now() - cached.at < CACHE_TTL_MS) {
       return cached.value;
     }
     const facts = insightFacts(matchId, snapshot, balls, extras);
     const fallback = fallbackInsights(snapshot, { partnership: facts.partnership });
     if (!provider || provider.name === "none" || typeof provider.complete !== "function") {
-      cache.set(key, { at: Date.now(), value: fallback });
+      remember(matchId, fallback);
       return fallback;
     }
     try {
@@ -228,14 +246,21 @@ function createAiInsights({ provider } = {}) {
       });
       const parsed = extractJson(reply);
       if (!parsed || typeof parsed !== "object") {
-        cache.set(key, { at: Date.now(), value: fallback });
+        remember(matchId, fallback);
         return fallback;
       }
       const value = normalizeInsights(parsed, snapshot, "gemini");
-      cache.set(key, { at: Date.now(), value });
+      remember(matchId, value);
       return value;
-    } catch {
-      cache.set(key, { at: Date.now(), value: fallback });
+    } catch (error) {
+      if (isTransientGeminiError(error)) {
+        const kept = lastGoodInsight(matchId);
+        if (kept) {
+          cache.set(matchId, { at: Date.now(), value: kept });
+          return kept;
+        }
+      }
+      remember(matchId, fallback);
       return fallback;
     }
   }
@@ -249,4 +274,5 @@ module.exports = {
   extractJson,
   lastSeqBucket,
   CACHE_TTL_MS,
+  LAST_GOOD_TTL_MS,
 };

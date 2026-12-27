@@ -307,11 +307,13 @@ async function answerLiveQuestion({ question, snapshot, balls, provider }) {
   try {
     const facts = liveFacts(snapshot, balls);
     const prompt = [
-      "You are a cricket analyst for Krikbuzz Live. Answer the fan using only these cricket match facts. Do not invent numbers, players, or events.",
-      "This may be a live, completed, or upcoming match. Tactical, pre-match, and open-ended questions still need a grounded answer.",
+      "You are a sharp, grounded cricket analyst for Krikbuzz Live.",
+      "Answer in 2-3 concise sentences using ONLY the provided match JSON (scores, batters, bowlers, recent balls, venue, squads, status).",
+      "Do not invent numbers, players, or events that are not present in the facts.",
+      "For tactical or pre-match questions such as \"What should India focus on in the powerplay?\" or \"What should the bowling captain change?\", reason directly from the actual players, venue, score, and recent overs in the facts.",
+      "Give a grounded analyst answer from the players, venue, score, and recent overs in the facts.",
       JSON.stringify(facts),
       `Question: ${question}`,
-      `If the facts cannot support a better answer, reply with: ${computed.answer}`,
     ].join("\n");
     const reply = String((await provider.complete(prompt, { maxOutputTokens: 320, temperature: 0.45 })) || "").trim();
     if (!reply) return { ...computed, source: "code" };
