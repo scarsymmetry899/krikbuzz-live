@@ -12,6 +12,8 @@ const { createPitchTagStore, validateTag } = require("./pitchTags");
 const { createPredictionStore } = require("./predictions");
 const { createChatStore } = require("./chat");
 const { moderateMessage } = require("./moderation");
+const { parseMatchId } = require("./liveFeed");
+const { createLiveMatchService } = require("./liveMatch");
 
 function wrap(handler) {
   return (req, res, next) => {
@@ -19,14 +21,26 @@ function wrap(handler) {
   };
 }
 
-function createApp({ liveDb, matchStore, history, commentary, provider, catchUpMatch }) {
+function createApp({ liveDb, matchStore, history, commentary, provider, catchUpMatch, liveFeed }) {
   async function catchUp(matchId) {
-    if (catchUpMatch) await catchUpMatch(matchId);
+    if (matchId && matchId !== "demo") return;
+    if (catchUpMatch) await catchUpMatch(matchId || "demo");
+  }
+  const liveMatches = liveFeed ? createLiveMatchService({ liveFeed, history }) : null;
+  const liveStore = liveMatches ? liveMatches.matchStoreFacade() : null;
+  function storeFor(matchId) {
+    return matchId === "demo" ? matchStore : liveStore;
+  }
+  function knownMatch(matchId) {
+    const parsed = parseMatchId(matchId);
+    if (!parsed) return false;
+    if (parsed.kind === "demo") return true;
+    return Boolean(liveMatches);
   }
   const app = express();
   const hub = createHub();
   const pitchTags = createPitchTagStore(liveDb);
-  const predictions = createPredictionStore(liveDb, matchStore);
+  const predictions = createPredictionStore(liveDb, matchStore, storeFor);
   const chat = createChatStore(liveDb);
   const chatHits = new Map();
 
@@ -130,36 +144,63 @@ function createApp({ liveDb, matchStore, history, commentary, provider, catchUpM
   app.get("/api/matches", wrap(async (_req, res) => {
     await catchUp("demo");
     const snap = await matchStore.snapshot("demo");
-    res.json({
-      matches: [
-        {
-          id: snap.id,
-          label: snap.label,
-          replay: true,
-          teams: snap.teams,
-          venue: snap.venue,
-          date: snap.date,
-          score: snap.score,
-          lastSeq: snap.lastSeq,
-        },
-      ],
-    });
+    if (!liveFeed) {
+      return res.json({
+        matches: [
+          {
+            id: snap.id,
+            label: snap.label,
+            replay: true,
+            teams: snap.teams,
+            venue: snap.venue,
+            date: snap.date,
+            score: snap.score,
+            lastSeq: snap.lastSeq,
+          },
+        ],
+      });
+    }
+    const matches = await liveFeed.listMatches(snap);
+    res.json({ matches });
   }));
 
   app.get("/api/matches/:id", wrap(async (req, res) => {
-    if (req.params.id !== "demo") return res.status(404).json({ error: "match not found" });
-    res.setHeader("x-krikbuzz-websocket", process.env.VERCEL ? "0" : "1");
-    await catchUp("demo");
-    res.json(await matchStore.snapshot("demo"));
+    const matchId = req.params.id;
+    if (!knownMatch(matchId)) return res.status(404).json({ error: "match not found" });
+    res.setHeader("x-krikbuzz-websocket", process.env.VERCEL || matchId !== "demo" ? "0" : "1");
+    if (matchId === "demo") {
+      await catchUp("demo");
+      return res.json(await matchStore.snapshot("demo"));
+    }
+    try {
+      res.json(await liveMatches.snapshot(matchId));
+    } catch (error) {
+      res.status(error.status || 502).json({ error: error.status === 404 ? "match not found" : "Live match feed is unavailable" });
+    }
   }));
 
   app.get("/api/matches/:id/balls", wrap(async (req, res) => {
-    if (req.params.id !== "demo") return res.status(404).json({ error: "match not found" });
-    await catchUp("demo");
+    const matchId = req.params.id;
+    if (!knownMatch(matchId)) return res.status(404).json({ error: "match not found" });
     const since = Number(req.query.since ?? 0);
     if (!Number.isFinite(since) || since < 0) {
       return res.status(400).json({ error: "since must be a non-negative integer" });
     }
+    if (matchId !== "demo") {
+      try {
+        const snap = await liveMatches.snapshot(matchId);
+        const balls = await liveMatches.listBallsSince(matchId, since);
+        return res.json({
+          balls,
+          oldestSeq: snap.oldestSeq,
+          lastSeq: snap.lastSeq,
+          preMatchNote: snap.preMatchNote || (balls.length ? null : "The first ball has not been bowled yet."),
+        });
+      } catch (error) {
+        return res.status(error.status || 502).json({ error: error.status === 404 ? "match not found" : "Live match feed is unavailable" });
+      }
+    }
+    await catchUp("demo");
     const stored = await matchStore.listBallsSince("demo", since);
     const withCommentary = commentary ? await commentary.attachMany("demo", stored, since) : stored;
     const tags = await pitchTags.listMap("demo");
@@ -175,8 +216,47 @@ function createApp({ liveDb, matchStore, history, commentary, provider, catchUpM
     });
   }));
 
+  app.get("/api/matches/:id/scorecard", wrap(async (req, res) => {
+    const matchId = req.params.id;
+    if (!knownMatch(matchId)) return res.status(404).json({ error: "match not found" });
+    if (matchId === "demo") {
+      await catchUp("demo");
+      const snap = await matchStore.snapshot("demo");
+      return res.json({ matchId, status: snap.status, innings: snap.innings, squads: [], preMatchNote: null });
+    }
+    try {
+      res.json(await liveMatches.scorecard(matchId));
+    } catch (error) {
+      res.status(error.status || 502).json({ error: error.status === 404 ? "match not found" : "Live match feed is unavailable" });
+    }
+  }));
+
+  app.get("/api/matches/:id/h2h", wrap(async (req, res) => {
+    const matchId = req.params.id;
+    if (!knownMatch(matchId)) return res.status(404).json({ error: "match not found" });
+    if (matchId === "demo") {
+      const snap = await matchStore.snapshot("demo");
+      return res.json({ history: snap.lastBall?.history || null, meta: history.meta, fallback: false });
+    }
+    try {
+      const body = await liveMatches.h2h(matchId);
+      res.json({ ...body, meta: history.meta });
+    } catch (error) {
+      res.status(error.status || 502).json({ error: error.status === 404 ? "match not found" : "Live match feed is unavailable" });
+    }
+  }));
+
   app.get("/api/matches/:id/history", wrap(async (req, res) => {
-    if (req.params.id !== "demo") return res.status(404).json({ error: "match not found" });
+    const matchId = req.params.id;
+    if (!knownMatch(matchId)) return res.status(404).json({ error: "match not found" });
+    if (matchId !== "demo") {
+      try {
+        const body = await liveMatches.h2h(matchId);
+        return res.json({ history: body.history, meta: history.meta });
+      } catch (error) {
+        return res.status(error.status || 502).json({ error: error.status === 404 ? "match not found" : "Live match feed is unavailable" });
+      }
+    }
     const snap = await matchStore.snapshot("demo");
     if (!snap.lastBall) {
       return res.json({ history: null, meta: history.meta });
@@ -194,78 +274,102 @@ function createApp({ liveDb, matchStore, history, commentary, provider, catchUpM
   }));
 
   app.get("/api/matches/:id/pitch-tags", requireAuth, wrap(async (req, res) => {
-    if (req.params.id !== "demo") return res.status(404).json({ error: "match not found" });
-    res.json({ tags: await pitchTags.list("demo") });
+    const matchId = req.params.id;
+    if (!knownMatch(matchId)) return res.status(404).json({ error: "match not found" });
+    res.json({ tags: await pitchTags.list(matchId) });
   }));
 
   app.put("/api/matches/:id/pitch-tags/:deliveryIndex", requireAdmin, wrap(async (req, res) => {
-    if (req.params.id !== "demo") return res.status(404).json({ error: "match not found" });
+    const matchId = req.params.id;
+    if (!knownMatch(matchId)) return res.status(404).json({ error: "match not found" });
     const deliveryIndex = Number(req.params.deliveryIndex);
-    const lastIndex = matchStore.demoMatch.deliveries.length - 1;
+    const lastIndex =
+      matchId === "demo"
+        ? matchStore.demoMatch.deliveries.length - 1
+        : ((await liveMatches.snapshot(matchId)).deliveriesInLoop || 0) - 1;
     if (!Number.isInteger(deliveryIndex) || deliveryIndex < 0 || deliveryIndex > lastIndex) {
       return res.status(400).json({ error: "deliveryIndex must be a stored delivery" });
     }
     const parsed = validateTag(req.body || {});
     if (parsed.error) return res.status(400).json({ error: parsed.error });
-    const tag = await pitchTags.save("demo", deliveryIndex, parsed, req.user.id);
-    hub.broadcastPitchTag("demo", { type: "pitch_tag", matchId: "demo", deliveryIndex, tag });
+    const tag = await pitchTags.save(matchId, deliveryIndex, parsed, req.user.id);
+    hub.broadcastPitchTag(matchId, { type: "pitch_tag", matchId, deliveryIndex, tag });
     res.json({ tag });
   }));
 
   app.delete("/api/matches/:id/pitch-tags/:deliveryIndex", requireAdmin, wrap(async (req, res) => {
-    if (req.params.id !== "demo") return res.status(404).json({ error: "match not found" });
+    const matchId = req.params.id;
+    if (!knownMatch(matchId)) return res.status(404).json({ error: "match not found" });
     const deliveryIndex = Number(req.params.deliveryIndex);
-    const lastIndex = matchStore.demoMatch.deliveries.length - 1;
+    const lastIndex =
+      matchId === "demo"
+        ? matchStore.demoMatch.deliveries.length - 1
+        : ((await liveMatches.snapshot(matchId)).deliveriesInLoop || 0) - 1;
     if (!Number.isInteger(deliveryIndex) || deliveryIndex < 0 || deliveryIndex > lastIndex) {
       return res.status(400).json({ error: "deliveryIndex must be a stored delivery" });
     }
-    await pitchTags.clear("demo", deliveryIndex);
-    hub.broadcastPitchTag("demo", { type: "pitch_tag", matchId: "demo", deliveryIndex, tag: null });
+    await pitchTags.clear(matchId, deliveryIndex);
+    hub.broadcastPitchTag(matchId, { type: "pitch_tag", matchId, deliveryIndex, tag: null });
     res.json({ cleared: true, deliveryIndex });
   }));
 
   app.get("/api/matches/:id/recap", wrap(async (req, res) => {
-    if (req.params.id !== "demo") return res.status(404).json({ error: "match not found" });
-    await catchUp("demo");
+    const matchId = req.params.id;
+    if (!knownMatch(matchId)) return res.status(404).json({ error: "match not found" });
     const since = Number(req.query.since ?? 0);
     if (!Number.isFinite(since) || since < 0) {
       return res.status(400).json({ error: "since must be a non-negative integer" });
     }
+    if (matchId !== "demo") {
+      try {
+        return res.json(await liveMatches.recap(matchId, since));
+      } catch (error) {
+        return res.status(error.status || 502).json({ error: error.status === 404 ? "match not found" : "Live match feed is unavailable" });
+      }
+    }
+    await catchUp("demo");
     const balls = await matchStore.listBallsSince("demo", 0);
     res.json(recapSince(balls, since, matchStore.demoMatch.targetRuns, matchStore.demoMatch.players));
   }));
 
   app.post("/api/matches/:id/predictions", requireAuth, wrap(async (req, res) => {
-    if (req.params.id !== "demo") return res.status(404).json({ error: "match not found" });
-    await catchUp("demo");
+    const matchId = req.params.id;
+    if (!knownMatch(matchId)) return res.status(404).json({ error: "match not found" });
+    if (matchId === "demo") await catchUp("demo");
+    else await predictions.settleLiveMatch(matchId);
     const innings = Number(req.body?.innings);
     const over = Number(req.body?.over);
     const bucket = String(req.body?.bucket || "");
-    const placed = await predictions.place({ matchId: "demo", userId: req.user.id, innings, over, bucket });
+    const placed = await predictions.place({ matchId, userId: req.user.id, innings, over, bucket });
     if (placed.error) return res.status(placed.status).json({ error: placed.error });
-    res.json({ prediction: placed.prediction, open: await predictions.open("demo") });
+    res.json({ prediction: placed.prediction, open: await predictions.open(matchId) });
   }));
 
   app.get("/api/matches/:id/predictions", requireAuth, wrap(async (req, res) => {
-    if (req.params.id !== "demo") return res.status(404).json({ error: "match not found" });
-    await catchUp("demo");
-    res.json({ open: await predictions.open("demo"), picks: await predictions.listUser("demo", req.user.id) });
+    const matchId = req.params.id;
+    if (!knownMatch(matchId)) return res.status(404).json({ error: "match not found" });
+    if (matchId === "demo") await catchUp("demo");
+    else await predictions.settleLiveMatch(matchId);
+    res.json({ open: await predictions.open(matchId), picks: await predictions.listUser(matchId, req.user.id) });
   }));
 
   app.get("/api/matches/:id/leaderboard", wrap(async (req, res) => {
-    if (req.params.id !== "demo") return res.status(404).json({ error: "match not found" });
-    res.json({ leaderboard: await predictions.leaderboard("demo") });
+    const matchId = req.params.id;
+    if (!knownMatch(matchId)) return res.status(404).json({ error: "match not found" });
+    res.json({ leaderboard: await predictions.leaderboard(matchId) });
   }));
 
   app.get("/api/matches/:id/chat", wrap(async (req, res) => {
-    if (req.params.id !== "demo") return res.status(404).json({ error: "match not found" });
-    await catchUp("demo");
-    res.json({ messages: await chat.list("demo") });
+    const matchId = req.params.id;
+    if (!knownMatch(matchId)) return res.status(404).json({ error: "match not found" });
+    if (matchId === "demo") await catchUp("demo");
+    res.json({ messages: await chat.list(matchId) });
   }));
 
   app.post("/api/matches/:id/chat", requireAuth, wrap(async (req, res) => {
-    if (req.params.id !== "demo") return res.status(404).json({ error: "match not found" });
-    await catchUp("demo");
+    const matchId = req.params.id;
+    if (!knownMatch(matchId)) return res.status(404).json({ error: "match not found" });
+    if (matchId === "demo") await catchUp("demo");
     const now = Date.now();
     const hits = (chatHits.get(req.user.id) || []).filter((time) => now - time < 10000);
     if (hits.length >= 5) {
@@ -276,14 +380,15 @@ function createApp({ liveDb, matchStore, history, commentary, provider, catchUpM
     if (!verdict.ok) return res.status(422).json({ error: verdict.reason });
     hits.push(now);
     chatHits.set(req.user.id, hits);
-    const message = await chat.add("demo", req.user, text);
-    hub.broadcastMatchEvent("demo", { type: "chat", matchId: "demo", message });
+    const message = await chat.add(matchId, req.user, text);
+    hub.broadcastMatchEvent(matchId, { type: "chat", matchId, message });
     res.status(201).json({ message });
   }));
   const askHits = new Map();
   app.post("/api/matches/:id/ask", wrap(async (req, res) => {
-    if (req.params.id !== "demo") return res.status(404).json({ error: "match not found" });
-    await catchUp("demo");
+    const matchId = req.params.id;
+    if (!knownMatch(matchId)) return res.status(404).json({ error: "match not found" });
+    if (matchId === "demo") await catchUp("demo");
     await new Promise((resolve, reject) => {
       authOptional(req, res, (error) => (error ? reject(error) : resolve()));
     });
@@ -296,6 +401,14 @@ function createApp({ liveDb, matchStore, history, commentary, provider, catchUpM
     hits.push(now);
     askHits.set(key, hits);
     const question = String(req.body?.question || "");
+    if (matchId !== "demo") {
+      try {
+        const result = await liveMatches.ask(matchId, question, provider);
+        return res.json({ answer: result.answer, suggestions: result.suggestions || [] });
+      } catch (error) {
+        return res.status(error.status || 502).json({ error: error.status === 404 ? "match not found" : "Live match feed is unavailable" });
+      }
+    }
     const snap = await matchStore.snapshot("demo");
     const historyRow = snap.lastBall?.history || null;
     const knownNames = matchStore.demoMatch.players.map((player) => player.name);
@@ -348,16 +461,22 @@ function createApp({ liveDb, matchStore, history, commentary, provider, catchUpM
       const url = new URL(req.url, "http://localhost");
       const matchId = url.searchParams.get("matchId");
       const since = Number(url.searchParams.get("since") ?? 0);
-      if (matchId !== "demo" || !Number.isFinite(since) || since < 0) {
+      if (!knownMatch(matchId) || !Number.isFinite(since) || since < 0) {
         ws.close(1008, "matchId and since are required");
         return;
       }
       const client = { ws, matchId, lastSeq: since, replaying: true, queue: [] };
       hub.add(client);
       await catchUp(matchId);
-      const missed = await matchStore.listBallsSince(matchId, since);
-      const snap = await matchStore.snapshot(matchId);
-      const commentaryBySeq = commentary ? await commentary.listMap(matchId, since) : null;
+      const missed =
+        matchId === "demo" ? await matchStore.listBallsSince(matchId, since) : await liveMatches.listBallsSince(matchId, since);
+      const snap = matchId === "demo" ? await matchStore.snapshot(matchId) : await liveMatches.snapshot(matchId);
+      const commentaryBySeq =
+        matchId === "demo"
+          ? commentary
+            ? await commentary.listMap(matchId, since)
+            : null
+          : new Map(missed.filter((ball) => ball.commentary).map((ball) => [Number(ball.seq), ball.commentary]));
       hub.send(client, {
         type: "hello",
         matchId,

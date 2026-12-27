@@ -36,19 +36,25 @@ export function requiredRate(runsNeeded, remainingBalls) {
   return Math.round((runsNeeded / remainingBalls) * 600) / 100;
 }
 
-export function chaseEquation(score, targetRuns, innings) {
-  if (Number(innings) !== 2 || targetRuns == null) return null;
+export function chaseEquation(score, targetRuns, innings, maxOvers = 20) {
+  if (Number(innings) < 2 || targetRuns == null) return null;
   const runsNeeded = Math.max(0, Number(targetRuns) - Number(score.runs || 0));
-  const remaining = ballsLeft(score.legalBalls);
+  const remaining = maxOvers == null ? null : ballsLeft(score.legalBalls, maxOvers);
   return {
     runsNeeded,
     ballsLeft: remaining,
-    requiredRate: requiredRate(runsNeeded, remaining),
+    requiredRate: remaining == null ? null : requiredRate(runsNeeded, remaining),
     target: Number(targetRuns),
   };
 }
 
-export function phaseName(overNo) {
+export function phaseName(overNo, maxOvers = 20) {
+  if (maxOvers == null) return "Live session";
+  if (maxOvers > 20) {
+    if (overNo <= 9) return "Powerplay";
+    if (overNo <= 39) return "Middle overs";
+    return "Death overs";
+  }
   if (overNo <= 5) return "Powerplay";
   if (overNo <= 14) return "Middle overs";
   return "Death overs";

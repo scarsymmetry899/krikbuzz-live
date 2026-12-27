@@ -90,6 +90,118 @@ function connectionLabel(connection) {
   return "Following";
 }
 
+function readMatchParam() {
+  const value = new URLSearchParams(window.location.search).get("match");
+  return value && value.trim() ? value.trim() : "";
+}
+
+function writeMatchParam(matchId) {
+  const url = new URL(window.location.href);
+  if (!matchId || matchId === "demo") url.searchParams.delete("match");
+  else url.searchParams.set("match", matchId);
+  window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+}
+
+function matchApi(matchId, suffix = "") {
+  return `/api/matches/${encodeURIComponent(matchId)}${suffix}`;
+}
+
+function pickDefaultMatch(matches) {
+  const liveIntl = matches.find((row) => row.status === "in" && row.international && !row.replay);
+  if (liveIntl) return liveIntl.id;
+  const indSl = matches.find((row) => /IND v SL/i.test(row.shortName || row.name || "") && row.status !== "post");
+  if (indSl) return indSl.id;
+  const live = matches.find((row) => row.status === "in" && !row.replay);
+  if (live) return live.id;
+  return matches.find((row) => row.id === "demo")?.id || matches[0]?.id || "demo";
+}
+
+function formatStartTime(value) {
+  if (!value) return "Start time to be confirmed";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return date.toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
+}
+
+function MatchSelector({ matches, matchId, onSelect }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const demo = matches.find((row) => row.replay || row.id === "demo");
+  const strip = [
+    ...(demo ? [demo] : []),
+    ...matches.filter((row) => !row.replay && row.id !== "demo" && (row.status === "in" || row.status === "pre")).slice(0, 11),
+  ];
+  const filtered = matches.filter((row) => {
+    const blob = `${row.shortName || ""} ${row.name || ""} ${row.leagueName || ""} ${row.label || ""}`.toLowerCase();
+    return blob.includes(query.trim().toLowerCase());
+  });
+  return (
+    <div className="match-selector">
+      <div className="match-selector-strip" role="tablist" aria-label="Live and upcoming matches">
+        {strip.map((row) => (
+          <button
+            key={row.id}
+            type="button"
+            role="tab"
+            aria-selected={row.id === matchId}
+            className={`match-pill${row.id === matchId ? " is-active" : ""}`}
+            onClick={() => onSelect(row.id)}
+          >
+            {row.replay ? <span className="match-pill-badge is-demo">Demo Replay</span> : null}
+            {row.status === "in" && !row.replay ? <span className="match-pill-live" aria-label="Live" /> : null}
+            {row.status === "pre" ? <span className="match-pill-badge is-soon">Soon</span> : null}
+            {row.replay ? null : <span className="match-pill-name">{row.shortName || row.name || row.label}</span>}
+          </button>
+        ))}
+        <button type="button" className="match-pill match-pill-all" onClick={() => setOpen(true)}>
+          All {matches.length}+ Matches
+        </button>
+      </div>
+      {open ? (
+        <div className="match-drawer-backdrop" role="dialog" aria-modal="true" aria-label="All matches" onClick={(event) => event.target === event.currentTarget && setOpen(false)}>
+          <div className="match-drawer">
+            <div className="match-drawer-head">
+              <strong>Pick a match</strong>
+              <button type="button" className="sheet-close" onClick={() => setOpen(false)}>
+                Close
+              </button>
+            </div>
+            <input
+              className="match-drawer-search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search IND, SL, SA, ENG…"
+              aria-label="Search matches"
+            />
+            <div className="match-drawer-list">
+              {filtered.map((row) => (
+                <button
+                  key={row.id}
+                  type="button"
+                  className={`match-drawer-row${row.id === matchId ? " is-active" : ""}`}
+                  onClick={() => {
+                    onSelect(row.id);
+                    setOpen(false);
+                  }}
+                >
+                  <span>
+                    {row.status === "in" && !row.replay ? <span className="match-pill-live" /> : null}
+                    {row.shortName || row.name || row.label}
+                  </span>
+                  <span className="match-drawer-meta">
+                    {row.replay ? "Demo Replay" : row.status === "in" ? "Live" : row.status === "pre" ? "Upcoming" : "Result"}
+                    {row.leagueName ? ` · ${row.leagueName}` : ""}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function AuthScreen({ onAuthed }) {
   const [mode, setMode] = useState("login");
   const [name, setName] = useState("");
@@ -280,7 +392,10 @@ function Scorecard({ innings, striker, title, anchor }) {
 }
 
 function MatchCentre({ user, onLogout }) {
+  const [matches, setMatches] = useState([]);
+  const [matchId, setMatchId] = useState(() => readMatchParam());
   const [match, setMatch] = useState(null);
+  const [liveHistory, setLiveHistory] = useState(null);
   const [feed, setFeed] = useState([]);
   const [loadState, setLoadState] = useState("loading");
   const [error, setError] = useState("");
@@ -316,15 +431,44 @@ function MatchCentre({ user, onLogout }) {
 
   const deliveries = feed.map((ball) => ({ ...ball.delivery, deliveryIndex: ball.deliveryIndex }));
 
-  async function load() {
+  async function load(nextMatchId = matchId) {
     setLoadState("loading");
     setError("");
+    setFeed([]);
+    setCommentaryBySeq({});
+    setPitchTags({});
+    setRecap(null);
+    setCatchNote("");
+    setMissedBalls([]);
+    setMoment(null);
+    setPanel(null);
+    seenRef.current = new Set();
+    lastSeqRef.current = 0;
     try {
-      const snap = await api("/api/matches/demo");
-      const balls = await api("/api/matches/demo/balls?since=0");
+      const listBody = await api("/api/matches");
+      const list = listBody.matches || [];
+      setMatches(list);
+      const selected = nextMatchId && list.some((row) => row.id === nextMatchId) ? nextMatchId : pickDefaultMatch(list);
+      if (selected !== matchId) {
+        setMatchId(selected);
+        return;
+      }
+      writeMatchParam(selected === "demo" ? "" : selected);
+      const snap = await api(matchApi(selected));
+      const balls = await api(matchApi(selected, "/balls?since=0"));
       const latestLoop = balls.balls.at(-1)?.loopNumber || snap.loopNumber || 1;
-      const loopBalls = balls.balls.filter((ball) => ball.loopNumber === latestLoop);
+      const loopBalls = selected === "demo" ? balls.balls.filter((ball) => ball.loopNumber === latestLoop) : balls.balls;
       setMatch(snap);
+      if (selected !== "demo") {
+        try {
+          const h2h = await api(matchApi(selected, "/h2h"));
+          setLiveHistory(h2h.history || null);
+        } catch {
+          setLiveHistory(null);
+        }
+      } else {
+        setLiveHistory(null);
+      }
       targetRunsRef.current = snap.targetRuns || 156;
       setFeed(loopBalls);
       const notes = {};
@@ -333,7 +477,7 @@ function MatchCentre({ user, onLogout }) {
       }
       setCommentaryBySeq(notes);
       try {
-        const tagged = await api("/api/matches/demo/pitch-tags");
+        const tagged = await api(matchApi(selected, "/pitch-tags"));
         setPitchTags(tagsByIndex(tagged.tags));
       } catch {
         setPitchTags({});
@@ -341,7 +485,8 @@ function MatchCentre({ user, onLogout }) {
       seenRef.current = new Set(balls.balls.map((ball) => ball.seq));
       lastSeqRef.current = snap.lastSeq || 0;
       loopRef.current = latestLoop;
-      setLoadState(loopBalls.length ? "ready" : "empty");
+      setConnection("live");
+      setLoadState(loopBalls.length || snap.status === "scheduled" ? "ready" : "empty");
     } catch (err) {
       setError(err.message);
       setLoadState("error");
@@ -349,8 +494,16 @@ function MatchCentre({ user, onLogout }) {
   }
 
   useEffect(() => {
-    load();
-  }, []);
+    load(matchId);
+    // Reload whenever the selected match changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [matchId]);
+
+  function selectMatch(nextId) {
+    if (!nextId || nextId === matchId) return;
+    setMatchId(nextId);
+    writeMatchParam(nextId);
+  }
 
   useEffect(() => {
     if (!moment) return undefined;
@@ -389,7 +542,7 @@ function MatchCentre({ user, onLogout }) {
   }, [speechMuted]);
 
   useEffect(() => {
-    if (loadState === "loading" || loadState === "error") return undefined;
+    if (!matchId || loadState === "loading" || loadState === "error") return undefined;
     let closed = false;
     let socket;
     let retry;
@@ -481,7 +634,7 @@ function MatchCentre({ user, onLogout }) {
       setMissedBalls([]);
       const protocol = window.location.protocol === "https:" ? "wss" : "ws";
       socketOpenedAt = 0;
-      socket = new WebSocket(`${protocol}://${window.location.host}/ws?matchId=demo&since=${lastSeqRef.current}`);
+      socket = new WebSocket(`${protocol}://${window.location.host}/ws?matchId=${encodeURIComponent(matchId)}&since=${lastSeqRef.current}`);
       socket.addEventListener("open", () => {
         socketOpenedAt = Date.now();
         wsFailures = 0;
@@ -515,7 +668,7 @@ function MatchCentre({ user, onLogout }) {
             if (prev.length && recapSeqRef.current > 0) {
               const missed = prev;
               setCatchNote(catchupCopy(missed).summary);
-              api(`/api/matches/demo/recap?since=${recapSeqRef.current}`)
+              api(matchApi(matchId, `/recap?since=${recapSeqRef.current}`))
                 .then((body) => setRecap({ text: body.text, balls: missed }))
                 .catch(() => setRecap({ text: catchupCopy(missed).summary, balls: missed }));
             }
@@ -549,13 +702,24 @@ function MatchCentre({ user, onLogout }) {
       const recentlyLive = Date.now() - lastBallAt < 4000;
       if (socketOpen && recentlyLive) return;
       try {
-        const body = await api(`/api/matches/demo/balls?since=${lastSeqRef.current}`);
+        const body = await api(matchApi(matchId, `/balls?since=${lastSeqRef.current}`));
         if (closed) return;
         pollHealthy = true;
         const incoming = body.balls || [];
         if (incoming.length) {
           for (const ball of incoming) applyBall(ball);
           setLiveTick((value) => value + 1);
+        }
+        if (matchId !== "demo") {
+          try {
+            const snap = await api(matchApi(matchId));
+            if (!closed) {
+              setMatch(snap);
+              targetRunsRef.current = snap.targetRuns || targetRunsRef.current;
+            }
+          } catch {
+            // Keep the last snapshot if a refresh fails.
+          }
         }
         if (!socket || socket.readyState !== WebSocket.OPEN) markFollowing();
       } catch {
@@ -567,7 +731,7 @@ function MatchCentre({ user, onLogout }) {
     async function startFeed() {
       try {
         const health = await fetch("/api/health");
-        if (health.headers.get("x-krikbuzz-websocket") === "0") {
+        if (health.headers.get("x-krikbuzz-websocket") === "0" || matchId !== "demo") {
           wsDisabled = true;
         }
       } catch {
@@ -590,7 +754,7 @@ function MatchCentre({ user, onLogout }) {
       clearInterval(pollTimer);
       if (socket) socket.close();
     };
-  }, [loadState]);
+  }, [loadState, matchId]);
 
   const lastRecord = feed[feed.length - 1] || null;
   const last = lastRecord?.delivery || null;
@@ -598,9 +762,9 @@ function MatchCentre({ user, onLogout }) {
   const partnership = currentPartnership(deliveries);
   const spell = bowlerSpell(deliveries, last?.bowler);
   const overs = groupOvers(deliveries);
-  const chase = match ? chaseEquation(match.score, match.targetRuns, match.currentInnings) : null;
-  const history = match?.lastBall?.history || lastRecord?.history || null;
-  const phase = last ? phaseName(last.overNo) : "Powerplay";
+  const chase = match ? chaseEquation(match.score, match.targetRuns, match.currentInnings, match.maxOvers) : null;
+  const history = liveHistory || match?.lastBall?.history || lastRecord?.history || null;
+  const phase = last ? phaseName(last.overNo, match?.maxOvers) : match?.status === "scheduled" ? "Upcoming" : "Powerplay";
   const covered = connection === "reconnecting" || connection === "error";
   const catchingUp = (connection === "catching-up" || connection === "connecting") && missedBalls.length > 0;
   const pitchBalls = catchingUp ? missedBalls : overBalls;
@@ -617,7 +781,7 @@ function MatchCentre({ user, onLogout }) {
 
   const commentaryText =
     (lastRecord && commentaryBySeq[lastRecord.seq]) ||
-    (last ? ballSentence(last).replace(`${last.striker} to ${last.bowler}`, `${last.bowler} to ${last.striker}`) : "Waiting for the first ball");
+    (last ? ballSentence(last).replace(`${last.striker} to ${last.bowler}`, `${last.bowler} to ${last.striker}`) : "Waiting for the first ball").replace(/<[^>]+>/g, " ");
   const lastPitchTag = lastRecord ? pitchTags[lastRecord.deliveryIndex] : null;
   const lastPitchNote = last ? pitchNote(lastPitchTag) : "";
 
@@ -631,22 +795,28 @@ function MatchCentre({ user, onLogout }) {
 
   if (loadState === "loading") {
     return (
-      <main className="match-shell">
-        <p role="status">Loading the match</p>
-      </main>
+      <>
+        <MatchSelector matches={matches} matchId={matchId || "demo"} onSelect={selectMatch} />
+        <main className="match-shell">
+          <p role="status">Loading the match</p>
+        </main>
+      </>
     );
   }
 
   if (loadState === "error") {
     return (
-      <main className="match-shell">
-        <p className="error" role="alert">
-          Could not load the match. {error}
-        </p>
-        <button type="button" className="login-submit" onClick={load}>
-          Try again
-        </button>
-      </main>
+      <>
+        <MatchSelector matches={matches} matchId={matchId || "demo"} onSelect={selectMatch} />
+        <main className="match-shell">
+          <p className="error" role="alert">
+            Could not load the match. {error}
+          </p>
+          <button type="button" className="login-submit" onClick={() => load(matchId)}>
+            Try again
+          </button>
+        </main>
+      </>
     );
   }
 
@@ -693,14 +863,14 @@ function MatchCentre({ user, onLogout }) {
               <BrandMark />
               <span>Krikbuzz Live</span>
             </span>
-            <span className="brand-sub">Replay · IPL 2026 final</span>
+            <span className="brand-sub">{match?.replay ? "Replay · IPL 2026 final" : match?.shortName || match?.label || "Live cricket"}</span>
           </div>
           <div className="topbar-right">
             <span className={`conn-pill${connection === "reconnecting" || connection === "error" ? " is-reconnecting" : ""}`} role="status">
               <span className="conn-dot" />
               {connectionLabel(connection)}
             </span>
-            {user?.role === "admin" ? (
+            {user?.role === "admin" && matchId === "demo" ? (
               <button className="topbar-btn" type="button" onClick={() => setAdminOpen(true)}>
                 Pitch map
               </button>
@@ -711,8 +881,42 @@ function MatchCentre({ user, onLogout }) {
           </div>
         </div>
       </header>
+      <MatchSelector matches={matches} matchId={matchId} onSelect={selectMatch} />
 
-      <div className="match-shell" id="main">
+      {match?.status === "scheduled" ? (
+        <section className="prematch-centre">
+          <p className="prematch-kicker">Upcoming</p>
+          <h1 className="prematch-title">{(match.teams || []).join(" v ") || match.label}</h1>
+          <p className="prematch-meta">
+            {match.venue || "Venue TBC"} · {formatStartTime(match.startDate)}
+          </p>
+          <p className="prematch-note">{match.preMatchNote || match.summary || "The first ball has not been bowled yet."}</p>
+          <div className="prematch-squads">
+            {(match.squads || []).map((squad) => (
+              <div key={squad.team} className="prematch-squad">
+                <h2>{squad.team}</h2>
+                <ul>
+                  {(squad.players || []).map((player) => (
+                    <li key={player.id || player.name}>
+                      {player.name}
+                      {player.captain ? " (c)" : ""}
+                      {player.keeper ? " (wk)" : ""}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      <div className={`match-shell${match?.status === "scheduled" ? " is-prematch" : ""}`} id="main">
+        {match?.status === "scheduled" ? (
+          <div className="col-right">
+            <FeatureDock panel={panel} setPanel={setPanel} />
+          </div>
+        ) : (
+        <>
         <div className="col-left">
           <section className="turf-hero mown-turf">
             <div className="score-row">
@@ -732,7 +936,7 @@ function MatchCentre({ user, onLogout }) {
                 </span>
               </div>
             </div>
-            {chase ? (
+            {chase && match?.maxOvers ? (
               <div className="chase-strip">
                 <div className="chase-top">
                   <div className="chase-main">
@@ -759,7 +963,11 @@ function MatchCentre({ user, onLogout }) {
             ) : (
               <div className="chase-strip">
                 <div className="chase-main">
-                  <Term name="Run rate" /> {Number(match?.score?.runRate ?? 0).toFixed(2)}
+                  {match?.summary || (
+                    <>
+                      <Term name="Run rate" /> {Number(match?.score?.runRate ?? 0).toFixed(2)}
+                    </>
+                  )}
                 </div>
               </div>
             )}
@@ -822,9 +1030,11 @@ function MatchCentre({ user, onLogout }) {
             <a className="scorecard-hint" href="#scorecard">
               Full scorecard below
             </a>
-            <span>Data: Cricsheet (cricsheet.org), ODC-BY 1.0</span>
+            <span>{match?.replay ? "Data: Cricsheet (cricsheet.org), ODC-BY 1.0" : "Live scores from ESPN public cricket feeds"}</span>
           </footer>
         </div>
+        </>
+        )}
       </div>
 
       <MobileDock panel={panel} setPanel={setPanel} />
@@ -848,6 +1058,8 @@ function MatchCentre({ user, onLogout }) {
           speaker={speakerRef.current}
           liveTick={liveTick}
           chatEvent={chatEvent}
+          matchId={matchId}
+          replay={Boolean(match?.replay)}
         />
       ) : null}
       {adminOpen ? (
@@ -988,6 +1200,40 @@ function Momentum({ overs, currentInnings, currentOverNo, currentRuns }) {
 
 function HeadToHead({ history }) {
   const stat = history?.batterVsBowler;
+  if (history?.source === "live") {
+    const batter = history.live?.batter;
+    const bowler = history.live?.bowler;
+    return (
+      <section className="section-block">
+        <div className="section-head">
+          <h2 className="section-title">Head to head</h2>
+          <span className="section-meta">This match</span>
+        </div>
+        <p className="h2h-sentence">
+          {history.striker?.name || "Batter"} v {history.bowler?.name || "Bowler"}
+        </p>
+        <div className="h2h-big-strip">
+          <div className="h2h-stat">
+            <div className="h2h-num">{batter?.runs ?? "–"}</div>
+            <div className="h2h-lbl">Batter runs</div>
+          </div>
+          <div className="h2h-stat">
+            <div className="h2h-num">{batter?.balls ?? "–"}</div>
+            <div className="h2h-lbl">Balls</div>
+          </div>
+          <div className="h2h-stat">
+            <div className="h2h-num">{bowler?.wickets ?? "–"}</div>
+            <div className="h2h-lbl">Bowler wkts</div>
+          </div>
+          <div className="h2h-stat">
+            <div className="h2h-num">{bowler?.economy ?? "–"}</div>
+            <div className="h2h-lbl">Economy</div>
+          </div>
+        </div>
+        <p className="h2h-ctx-val">{history.note}</p>
+      </section>
+    );
+  }
   return (
     <section className="section-block">
       <div className="section-head">
@@ -1134,12 +1380,14 @@ function FeatureSheet({
   speaker,
   liveTick,
   chatEvent,
+  matchId,
+  replay,
 }) {
   const titles = {
-    mic: ["Stump mic", "Listen to replay commentary"],
+    mic: ["Stump mic", replay ? "Listen to replay commentary" : "Listen to live commentary"],
     umpire: ["Third umpire", "Ask about this match or player history by voice or text"],
     predict: ["Call the over", "Predict runs in the next over · Locks at over start"],
-    stands: ["The stands", "Match chat during the replay"],
+    stands: ["The stands", replay ? "Match chat during the replay" : "Match chat"],
   };
   const [title, sub] = titles[panel];
   const panelRef = useRef(null);
@@ -1183,9 +1431,9 @@ function FeatureSheet({
             speaker={speaker}
           />
         ) : null}
-        {panel === "umpire" ? <AskBody listenOn={listenOn} speaker={speaker} /> : null}
-        {panel === "predict" ? <PredictBody liveTick={liveTick} /> : null}
-        {panel === "stands" ? <ChatBody liveTick={liveTick} chatEvent={chatEvent} /> : null}
+        {panel === "umpire" ? <AskBody listenOn={listenOn} speaker={speaker} matchId={matchId} /> : null}
+        {panel === "predict" ? <PredictBody liveTick={liveTick} matchId={matchId} /> : null}
+        {panel === "stands" ? <ChatBody liveTick={liveTick} chatEvent={chatEvent} matchId={matchId} /> : null}
       </div>
     </div>
   );
@@ -1278,7 +1526,7 @@ function ListenBody({
   );
 }
 
-function AskBody({ listenOn, speaker }) {
+function AskBody({ listenOn, speaker, matchId }) {
   const [question, setQuestion] = useState("");
   const [asked, setAsked] = useState("");
   const [answer, setAnswer] = useState("");
@@ -1290,10 +1538,10 @@ function AskBody({ listenOn, speaker }) {
   const voiceOk = recognitionAvailable();
 
   useEffect(() => {
-    api("/api/matches/demo/ask", { method: "POST", body: JSON.stringify({ question: "" }) })
+    api(matchApi(matchId, "/ask"), { method: "POST", body: JSON.stringify({ question: "" }) })
       .then((result) => setChips(result.suggestions || []))
       .catch(() => setChips([]));
-  }, []);
+  }, [matchId]);
 
   async function ask(text) {
     const next = String(text || "").trim();
@@ -1303,7 +1551,7 @@ function AskBody({ listenOn, speaker }) {
     setBusy(true);
     setError("");
     try {
-      const result = await api("/api/matches/demo/ask", { method: "POST", body: JSON.stringify({ question: next }) });
+      const result = await api(matchApi(matchId, "/ask"), { method: "POST", body: JSON.stringify({ question: next }) });
       setAnswer(result.answer);
       if (result.suggestions?.length) setChips(result.suggestions);
       if (listenOn) speaker.speak(result.answer, { replace: true });
@@ -1393,7 +1641,7 @@ function AskBody({ listenOn, speaker }) {
   );
 }
 
-function PredictBody({ liveTick }) {
+function PredictBody({ liveTick, matchId }) {
   const [open, setOpen] = useState(null);
   const [picks, setPicks] = useState([]);
   const [board, setBoard] = useState([]);
@@ -1403,8 +1651,8 @@ function PredictBody({ liveTick }) {
 
   async function refresh() {
     try {
-      const mine = await api("/api/matches/demo/predictions");
-      const table = await api("/api/matches/demo/leaderboard");
+      const mine = await api(matchApi(matchId, "/predictions"));
+      const table = await api(matchApi(matchId, "/leaderboard"));
       setOpen(mine.open);
       setPicks(mine.picks || []);
       setBoard(table.leaderboard || []);
@@ -1415,14 +1663,14 @@ function PredictBody({ liveTick }) {
 
   useEffect(() => {
     refresh();
-  }, [liveTick]);
+  }, [liveTick, matchId]);
 
   async function choose(bucket) {
     if (!open) return;
     setBusy(true);
     setError("");
     try {
-      await api("/api/matches/demo/predictions", {
+      await api(matchApi(matchId, "/predictions"), {
         method: "POST",
         body: JSON.stringify({ innings: open.innings, over: open.over, bucket }),
       });
@@ -1486,20 +1734,20 @@ function PredictBody({ liveTick }) {
   );
 }
 
-function ChatBody({ liveTick, chatEvent }) {
+function ChatBody({ liveTick, chatEvent, matchId }) {
   const [text, setText] = useState("");
   const [messages, setMessages] = useState([]);
   const [error, setError] = useState("");
   const listRef = useRef(null);
 
   async function refresh() {
-    const body = await api("/api/matches/demo/chat");
+    const body = await api(matchApi(matchId, "/chat"));
     setMessages(body.messages || []);
   }
 
   useEffect(() => {
     refresh().catch((err) => setError(err.message));
-  }, [liveTick]);
+  }, [liveTick, matchId]);
 
   useEffect(() => {
     if (!chatEvent) return;
@@ -1515,7 +1763,7 @@ function ChatBody({ liveTick, chatEvent }) {
     if (!next) return;
     setError("");
     try {
-      await api("/api/matches/demo/chat", { method: "POST", body: JSON.stringify({ text: next }) });
+      await api(matchApi(matchId, "/chat"), { method: "POST", body: JSON.stringify({ text: next }) });
       setText("");
       await refresh();
     } catch (err) {
@@ -1562,11 +1810,11 @@ function MomentOverlay({ moment, commentary, eventText, score, chase, ballLabel,
   const kind = moment.kind;
   const word = kind === "runout" ? "RUN OUT" : kind.toUpperCase();
   const wicket = kind === "caught" || kind === "stumped" || kind === "lbw" || kind === "runout" || kind === "bowled";
-  const team = score?.battingTeam === "Royal Challengers Bengaluru" ? "RCB" : "GT";
+  const team = score?.battingTeam || "";
   return (
     <div className={`moment-stage ${wicket ? "is-wicket" : "is-boundary"} moment-${kind}`} role="dialog" aria-label={`${word} moment`}>
       <div className="moment-topbar">
-        <span className="moment-replay-tag">Krikbuzz Live · Replay · IPL 2026 final</span>
+        <span className="moment-replay-tag">Krikbuzz Live · {score?.battingTeam || "Match"}</span>
         <button className="moment-close-btn" type="button" onClick={onClose}>
           Back to pitch
         </button>

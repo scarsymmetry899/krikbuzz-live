@@ -1,0 +1,27 @@
+{
+  "notes": [
+    { "type": "matchdays", "text": "27 December 2026 - night match (20-over match)" },
+    { "type": "hoursofplay", "text": "19.00 start" }
+  ],
+  "gameInfo": { "venue": { "fullName": "Maharashtra Cricket Association Stadium, Pune", "address": { "city": "Pune" } } },
+  "matchcards": [],
+  "squads": [
+    { "team": { "displayName": "India" }, "athletes": [{ "id": "642519", "displayName": "Shreyas Iyer", "captain": true, "keeper": false, "position": { "name": "Top-order batter" } }] },
+    { "team": { "displayName": "Sri Lanka" }, "athletes": [{ "id": "1028655", "displayName": "Pathum Nissanka", "captain": false, "keeper": false, "position": { "name": "Top-order batter" } }] }
+  ],
+  "header": {
+    "name": "India v Sri Lanka",
+    "description": "3rd T20I (N), Sri Lanka tour of India at Pune, Dec 27 2026",
+    "league": { "name": "Sri Lanka tour of India 2026/27" },
+    "competitions": [
+      {
+        "date": "2026-12-27T13:30Z",
+        "status": { "summary": "Starts at 19:00 local time", "type": { "description": "Scheduled", "state": "pre" } },
+        "competitors": [
+          { "id": "6", "team": { "displayName": "India", "abbreviation": "IND" }, "linescores": [] },
+          { "id": "8", "team": { "displayName": "Sri Lanka", "abbreviation": "SL" }, "linescores": [] }
+        ]
+      }
+    ]
+  }
+}

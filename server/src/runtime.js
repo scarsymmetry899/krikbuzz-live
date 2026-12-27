@@ -5,6 +5,7 @@ const { createApp } = require("./app");
 const { createProvider } = require("./provider");
 const { createCommentary } = require("./commentary");
 const { createCatchUp } = require("./catchUp");
+const { createLiveFeed } = require("./liveFeed");
 
 async function createRuntime() {
   const liveDb = await openLiveDb();
@@ -29,6 +30,7 @@ async function createRuntime() {
     settleAndBroadcast: (ball) => live.settleAndBroadcast(ball),
   });
 
+  const liveFeed = createLiveFeed();
   const created = createApp({
     liveDb,
     matchStore,
@@ -36,6 +38,7 @@ async function createRuntime() {
     commentary,
     provider,
     catchUpMatch: (matchId) => catchUp.catchUpMatch(matchId),
+    liveFeed,
   });
   live.hub = created.hub;
   live.settleAndBroadcast = created.settleAndBroadcast;

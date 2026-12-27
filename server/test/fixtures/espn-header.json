@@ -1,0 +1,71 @@
+{
+  "sports": [
+    {
+      "leagues": [
+        {
+          "id": "24286",
+          "name": "Sri Lanka tour of India 2026/27",
+          "events": [
+            {
+              "id": "1529240",
+              "name": "India v Sri Lanka",
+              "shortName": "IND v SL",
+              "status": "pre",
+              "summary": "Scheduled",
+              "date": "2026-12-27T13:30Z",
+              "location": "Maharashtra Cricket Association Stadium, Pune",
+              "fullStatus": { "type": { "description": "Scheduled", "state": "pre" } },
+              "class": { "internationalClassId": "3", "generalClassCard": "T20I", "name": "Twenty20 Internationals" },
+              "competitors": [
+                { "id": "6", "displayName": "India", "abbreviation": "IND", "score": "", "homeAway": "home", "team": { "displayName": "India", "abbreviation": "IND" } },
+                { "id": "8", "displayName": "Sri Lanka", "abbreviation": "SL", "score": "", "homeAway": "away", "team": { "displayName": "Sri Lanka", "abbreviation": "SL" } }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "24198",
+          "name": "England tour of South Africa 2026/27",
+          "events": [
+            {
+              "id": "1525672",
+              "name": "South Africa v England",
+              "shortName": "SA v ENG",
+              "status": "in",
+              "summary": "Live",
+              "date": "2026-12-26T08:00Z",
+              "location": "SuperSport Park, Centurion",
+              "fullStatus": { "type": { "description": "Live", "state": "in" } },
+              "class": { "internationalClassId": "1", "generalClassCard": "Test", "name": "Test matches" },
+              "competitors": [
+                { "id": "3", "displayName": "South Africa", "abbreviation": "SA", "score": "247", "homeAway": "home", "team": { "displayName": "South Africa", "abbreviation": "SA" } },
+                { "id": "1", "displayName": "England", "abbreviation": "ENG", "score": "147/6 (35.6 ov)", "homeAway": "away", "team": { "displayName": "England", "abbreviation": "ENG" } }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "8890",
+          "name": "Vijay Hazare Trophy",
+          "events": [
+            {
+              "id": "1546910",
+              "name": "Karnataka v Uttar Pradesh",
+              "shortName": "KAR v UP",
+              "status": "post",
+              "summary": "Result",
+              "date": "2026-12-27T03:15:00Z",
+              "location": "Ranchi",
+              "fullStatus": { "type": { "description": "Result", "state": "post" } },
+              "class": { "internationalClassId": "0", "generalClassCard": "List A" },
+              "competitors": [
+                { "id": "1872", "abbreviation": "KAR", "displayName": "Karnataka", "score": "268/6", "team": { "displayName": "Karnataka", "abbreviation": "KAR" } },
+                { "id": "2161", "abbreviation": "UP", "displayName": "Uttar Pradesh", "score": "264", "team": { "displayName": "Uttar Pradesh", "abbreviation": "UP" } }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
