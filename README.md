@@ -115,7 +115,8 @@ Required paths and message fields are kept as specified:
 
 - `GET /api/health` → `{ "status": "ok" }`
 - `POST /api/auth/signup` and `POST /api/auth/login` → `{ "token", "user" }`
-- `GET /api/matches`
+- `GET /api/matches` lists live, upcoming, and recent ESPN cricket matches plus the `demo` replay
+- `GET /api/matches/:id` where `:id` is `demo` or `espn:<leagueId>:<eventId>`
 - `GET /api/matches/:id/balls?since=<seq>` → `{ "balls": [...] }`
 - WebSocket `/ws?matchId=<id>&since=<seq>`; each ball is `{ "type": "ball", "seq": <int>, ... }`
 - `POST /api/matches/:id/simulate` admin only

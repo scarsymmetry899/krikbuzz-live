@@ -972,3 +972,143 @@ button { cursor: pointer; }
   .glossary-backdrop { align-items: center; }
   .glossary-sheet { border-radius: 12px; border-top-width: 4px; }
 }
+
+.match-selector {
+  background: var(--outfield-deep);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  max-width: 100%;
+  overflow: hidden;
+}
+.match-selector-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 8px 12px;
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
+}
+.match-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink-on-turf);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.match-pill.is-active {
+  background: var(--rope-yellow);
+  color: var(--ink);
+  border-color: var(--rope-yellow);
+}
+.match-pill-all { background: transparent; }
+.match-pill-name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+.match-pill-live {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff4d4f;
+  box-shadow: 0 0 0 0 rgba(255, 77, 79, 0.7);
+  animation: live-pulse 1.4s infinite;
+}
+.match-pill-badge {
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: 999px;
+}
+.match-pill-badge.is-demo { background: var(--hist-bg); color: var(--hist-ink); }
+.match-pill-badge.is-soon { background: rgba(255, 255, 255, 0.16); }
+.match-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(8, 24, 18, 0.55);
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.match-drawer {
+  width: min(560px, 100%);
+  max-height: 80vh;
+  background: var(--surface);
+  border-radius: 16px 16px 0 0;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.match-drawer-head { display: flex; justify-content: space-between; align-items: center; }
+.match-drawer-search {
+  width: 100%;
+  min-height: 40px;
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  padding: 0 10px;
+}
+.match-drawer-list { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.match-drawer-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--hairline);
+  background: var(--surface-tint);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.match-drawer-row.is-active { border-color: var(--outfield); }
+.match-drawer-meta { color: var(--ink-muted); font-size: 12px; }
+.match-shell.is-prematch {
+  display: block;
+  min-height: 0;
+  padding: 0 12px 104px;
+}
+.match-shell.is-prematch .desktop-feature-dock {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.prematch-centre {
+  max-width: var(--container-max);
+  margin: 0 auto;
+  padding: 14px 12px 8px;
+}
+.prematch-kicker { margin: 0; font-size: 12px; font-weight: 800; color: var(--outfield); text-transform: uppercase; }
+.prematch-title { margin: 4px 0; font-size: 24px; }
+.prematch-meta, .prematch-note { margin: 0 0 8px; color: var(--ink-muted); }
+.prematch-squads { display: grid; grid-template-columns: 1fr; gap: 10px; }
+.prematch-squad {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.prematch-squad h2 { margin: 0 0 6px; font-size: 15px; }
+.prematch-squad ul { margin: 0; padding-left: 18px; }
+@keyframes live-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(255, 77, 79, 0.7); }
+  70% { box-shadow: 0 0 0 8px rgba(255, 77, 79, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 77, 79, 0); }
+}
+@media (min-width: 680px) {
+  .prematch-squads { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 1079px) {
+  .match-shell.is-prematch .desktop-feature-dock { display: none; }
+}
+@media (max-width: 390px) {
+  .match-pill-name { max-width: 108px; }
+  .brand-sub { display: none; }
+}

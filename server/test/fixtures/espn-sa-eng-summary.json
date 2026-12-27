@@ -1,0 +1,59 @@
+{
+  "notes": [{ "type": "toss", "text": "South Africa , elected to bat first" }, { "type": "matchdays", "text": "26,27,28,29,30 December 2026 (5-day match)" }],
+  "gameInfo": { "venue": { "fullName": "SuperSport Park, Centurion", "address": { "city": "Centurion" } } },
+  "matchcards": [
+    {
+      "headline": "Batting",
+      "inningsNumber": "2",
+      "teamName": "England",
+      "extras": "(b 2, lb 1)",
+      "playerDetails": [
+        { "playerID": "303669", "playerName": "JE Root", "dismissal": "caught", "runs": "24", "ballsFaced": "36", "fours": "4", "sixes": "0" },
+        { "playerID": "1096092", "playerName": "JM Cox", "dismissal": "not out", "runs": "9", "ballsFaced": "12", "fours": "1", "sixes": "0" }
+      ]
+    },
+    {
+      "headline": "Bowling",
+      "inningsNumber": "2",
+      "teamName": "South Africa",
+      "playerDetails": [
+        { "playerID": "550215", "playerName": "K Rabada", "overs": "7.0", "maidens": "0", "conceded": "28", "wickets": "2", "economyRate": "4" }
+      ]
+    }
+  ],
+  "squads": [
+    { "team": { "displayName": "South Africa" }, "athletes": [{ "id": "550215", "displayName": "Kagiso Rabada", "captain": false, "keeper": false, "position": { "name": "Bowler" } }] },
+    { "team": { "displayName": "England" }, "athletes": [{ "id": "303669", "displayName": "Joe Root", "captain": true, "keeper": false, "position": { "name": "Top-order batter" } }] }
+  ],
+  "header": {
+    "name": "South Africa v England",
+    "description": "2nd Test, England tour of South Africa at Centurion",
+    "league": { "name": "England tour of South Africa 2026/27" },
+    "competitions": [
+      {
+        "date": "2026-12-26T08:00Z",
+        "status": { "summary": "England trail by 100 runs", "type": { "description": "Live", "state": "in" } },
+        "competitors": [
+          {
+            "id": "3",
+            "homeAway": "home",
+            "score": "247",
+            "team": { "displayName": "South Africa", "abbreviation": "SA" },
+            "linescores": [
+              { "period": 1, "runs": 247, "wickets": 10, "overs": 75.4, "isBatting": true, "isCurrent": 0, "target": 0, "fow": [{ "wicketNumber": 1, "wicketOver": 0.4, "runs": 0, "athlete": { "displayName": "Aiden Markram" } }], "statistics": { "categories": [{ "stats": [{ "name": "extras", "displayValue": "8" }, { "name": "wides", "displayValue": "0" }, { "name": "noballs", "displayValue": "1" }, { "name": "byes", "displayValue": "0" }, { "name": "legbyes", "displayValue": "7" }] }] } }
+            ]
+          },
+          {
+            "id": "1",
+            "homeAway": "away",
+            "score": "147/6 (35.6 ov)",
+            "team": { "displayName": "England", "abbreviation": "ENG" },
+            "linescores": [
+              { "period": 2, "runs": 147, "wickets": 6, "overs": 35.6, "isBatting": true, "isCurrent": 1, "target": 0, "statistics": { "categories": [{ "stats": [{ "name": "extras", "displayValue": "13" }] }] } }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
