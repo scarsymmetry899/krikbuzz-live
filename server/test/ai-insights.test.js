@@ -15,7 +15,7 @@ const { createFakeProvider } = require("../src/provider");
 const { createLiveFeed } = require("../src/liveFeed");
 const { answerQuestion } = require("../src/ask");
 const { answerLiveQuestion, liveFacts } = require("../src/liveMatch");
-const { extractJson } = require("../src/aiInsights");
+const { extractJson, createAiInsights, CACHE_TTL_MS } = require("../src/aiInsights");
 
 function fixture(name) {
   return JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", name), "utf8"));
@@ -78,6 +78,9 @@ describe("ask Gemini wiring", () => {
     assert.equal(provider.calls, 1);
     assert.equal(provider.lastOptions.maxOutputTokens, 320);
     assert.equal(provider.lastOptions.temperature, 0.45);
+    assert.match(provider.lastPrompt, /sharp, grounded cricket analyst/);
+    assert.match(provider.lastPrompt, /2-3 concise sentences/);
+    assert.doesNotMatch(provider.lastPrompt, /I cannot suggest|If the facts cannot support/);
   });
 
   it("calls Gemini for every live or upcoming question and returns gemini on success", async () => {
@@ -110,6 +113,10 @@ describe("ask Gemini wiring", () => {
     assert.equal(result.source, "gemini");
     assert.match(result.answer, /Suryakumar/);
     assert.equal(provider.lastOptions.maxOutputTokens, 320);
+    assert.match(provider.lastPrompt, /sharp, grounded cricket analyst/);
+    assert.match(provider.lastPrompt, /2-3 concise sentences/);
+    assert.doesNotMatch(provider.lastPrompt, /If the facts cannot support a better answer/);
+    assert.doesNotMatch(provider.lastPrompt, /has not started/);
 
     const failing = createFakeProvider({ fail: true });
     const fallback = await answerLiveQuestion({
@@ -243,5 +250,55 @@ describe("ai insights fallback", () => {
   it("extracts JSON even when Gemini wraps it in prose", () => {
     const parsed = extractJson('Here you go:\n{"headline":"Hold the line"}\nThanks');
     assert.equal(parsed.headline, "Hold the line");
+  });
+});
+
+describe("ai insights cache", () => {
+  const snapshot = {
+    lastSeq: 12,
+    teams: ["Gujarat Titans", "Royal Challengers Bengaluru"],
+    status: "live",
+    score: { battingTeam: "Gujarat Titans", bowlingTeam: "Royal Challengers Bengaluru", runs: 40, wickets: 1, overs: "5.0", runRate: 8 },
+    current: { striker: "Shubman Gill", bowler: "K Rabada" },
+  };
+
+  it("keys the cache by matchId with a 60-second TTL and keeps last good Gemini on 429", async () => {
+    assert.equal(CACHE_TTL_MS, 60_000);
+    let calls = 0;
+    const provider = {
+      name: "fake",
+      async complete() {
+        calls += 1;
+        if (calls === 1) return geminiInsightsReply();
+        const error = new Error("gemini 429");
+        error.status = 429;
+        throw error;
+      },
+    };
+    const insights = createAiInsights({ provider });
+    const first = await insights.getInsights({ matchId: "demo", snapshot, balls: [], extras: { deliveries: [] } });
+    assert.equal(first.source, "gemini");
+    assert.equal(calls, 1);
+
+    const nextBall = await insights.getInsights({
+      matchId: "demo",
+      snapshot: { ...snapshot, lastSeq: 13 },
+      balls: [],
+      extras: { deliveries: [] },
+    });
+    assert.equal(nextBall.source, "gemini");
+    assert.equal(nextBall.headline, first.headline);
+    assert.equal(calls, 1);
+
+    const kept = await insights.getInsights({
+      matchId: "demo",
+      snapshot: { ...snapshot, lastSeq: 14 },
+      balls: [],
+      refresh: true,
+      extras: { deliveries: [] },
+    });
+    assert.equal(calls, 2);
+    assert.equal(kept.source, "gemini");
+    assert.equal(kept.headline, first.headline);
   });
 });

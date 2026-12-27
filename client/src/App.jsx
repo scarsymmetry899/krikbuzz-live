@@ -448,6 +448,7 @@ function MatchCentre({ user, onLogout }) {
   const [cuesOn, setCuesOn] = useState(false);
   const [speechState, setSpeechState] = useState({ speaking: false, paused: false, available: speechAvailable() });
   const lastSeqRef = useRef(0);
+  const insightsReqRef = useRef(0);
   const seenRef = useRef(new Set());
   const loopRef = useRef(1);
   const catchingRef = useRef(false);
@@ -527,28 +528,33 @@ function MatchCentre({ user, onLogout }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [matchId]);
 
-  async function loadInsights(refresh = false) {
-    if (!matchId) return;
+  async function loadInsights(refresh = false, requestedId = matchId) {
+    if (!requestedId) return;
+    const req = ++insightsReqRef.current;
     setInsightsBusy(true);
     try {
       const suffix = refresh ? "/ai-insights?refresh=1" : "/ai-insights";
-      const body = await api(matchApi(matchId, suffix));
+      const body = await api(matchApi(requestedId, suffix));
+      if (insightsReqRef.current !== req) return;
       setInsights(body);
     } catch {
-      setInsights(null);
+      // Keep the current card if a refresh of the same match fails.
     } finally {
-      setInsightsBusy(false);
+      if (insightsReqRef.current === req) setInsightsBusy(false);
     }
   }
 
   useEffect(() => {
+    insightsReqRef.current += 1;
     setInsights(null);
-    if (!matchId || loadState === "loading" || loadState === "error") return undefined;
-    loadInsights(false);
-    return undefined;
-    // Refresh pulse when the match or latest ball changes.
+    setInsightsBusy(Boolean(matchId));
+    if (!matchId) return undefined;
+    loadInsights(false, matchId);
+    const timer = setInterval(() => loadInsights(false, matchId), 45_000);
+    return () => clearInterval(timer);
+    // Fetch pulse when the match changes, the user hits Refresh, or the 45s timer fires.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [matchId, match?.lastSeq, loadState]);
+  }, [matchId]);
 
   function selectMatch(nextId) {
     if (!nextId || nextId === matchId) return;
@@ -1616,7 +1622,7 @@ function AiMatchPulse({ insights, busy, onRefresh, speaker }) {
           <button className="ai-pulse-btn" type="button" onClick={listen} disabled={!insights}>
             Listen
           </button>
-          <button className="ai-pulse-btn" type="button" onClick={onRefresh} disabled={busy}>
+          <button className={`ai-pulse-btn${busy ? " is-busy" : ""}`} type="button" onClick={onRefresh} disabled={busy}>
             Refresh
           </button>
         </div>
