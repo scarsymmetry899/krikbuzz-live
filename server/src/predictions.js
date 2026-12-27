@@ -39,7 +39,7 @@ async function overStarted(matchStore, matchId, loopNumber, innings, over) {
   const snap = await matchStore.snapshot(matchId);
   if (loopNumber < snap.loopNumber) return true;
   if (loopNumber > snap.loopNumber) return false;
-  const balls = (await matchStore.listBallsSince(matchId, 0)).filter((ball) => ball.loopNumber === loopNumber);
+  const balls = await matchStore.loopBallPayloads(matchId, loopNumber);
   return balls.some((ball) => ball.delivery.innings === innings && ball.delivery.overNo === over - 1);
 }
 
@@ -121,9 +121,8 @@ function createPredictionStore(liveDb, matchStore) {
 
   async function settleAfterBall(ball) {
     const matchId = ball.matchId;
-    const loopBalls = (await matchStore.listBallsSince(matchId, 0)).filter(
+    const loopBalls = (await matchStore.loopBallPayloads(matchId, ball.loopNumber)).filter(
       (row) =>
-        row.loopNumber === ball.loopNumber &&
         row.delivery.innings === ball.delivery.innings &&
         row.delivery.overNo === ball.delivery.overNo
     );
