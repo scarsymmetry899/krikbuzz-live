@@ -371,13 +371,87 @@ function predictionAnswer(snap, historyApi) {
   return `I do not predict the winner. In ${row.situations} similar IPL chases, the chasing side won ${row.won} and lost ${row.lost}.`;
 }
 
+const TACTICAL_WORDS =
+  /\b(why|how|should|strategy|tactic|tactics|approach|key|matchup|dominating|change|plan|predict|prediction|chance|momentum|weakness|strength)\b/i;
+const STAT_HOW = /\bhow many\b|\bhow much\b/i;
+const FALLTHROUGH = "That question is not something this match data can answer.";
+
+function codedAnswer(args, computed) {
+  return {
+    answer: computed.answer,
+    source: "code",
+    kind: computed.kind,
+    suggestions: computed.suggestions || suggestionsFor(args.snap, args.question),
+  };
+}
+
+function shouldAskGemini(question, computed) {
+  const text = String(question || "").trim();
+  if (!text) return false;
+  if (computed.kind === "injection") return false;
+  if (computed.kind === "help" || computed.kind === "prediction" || computed.kind === "no-prediction") return true;
+  if (computed.answer === FALLTHROUGH) return true;
+  if (STAT_HOW.test(text) && !/\b(why|should|strategy|tactic|approach|matchup|momentum)\b/i.test(text)) return false;
+  return TACTICAL_WORDS.test(text);
+}
+
+function demoAskFacts(args) {
+  const snap = args.snap || {};
+  const last = snap.lastBall?.delivery || {};
+  const deliveries = args.deliveries || [];
+  const { partnership } = require("./facts");
+  const stand = deliveries.length ? partnership(deliveries) : null;
+  const recent = deliveries.slice(-12).map((ball) => {
+    const runs = require("./scoring").teamRuns(ball);
+    const wicket = ball.wicketType ? ` wicket (${ball.wicketType})` : "";
+    return `${ball.bowler || "Bowler"} to ${ball.striker || "Batter"}: ${runs} run${runs === 1 ? "" : "s"}${wicket}`;
+  });
+  let requiredRate = null;
+  if (snap.currentInnings === 2 && args.targetRuns != null && snap.score) {
+    const needed = Math.max(0, args.targetRuns - snap.score.runs);
+    const left = Math.max(0, 120 - snap.score.legalBalls);
+    requiredRate = left ? Math.round((needed / left) * 600) / 100 : 0;
+  }
+  return {
+    teams: args.teams || snap.teams,
+    score: snap.score,
+    overs: snap.score?.overs,
+    striker: last.striker || null,
+    nonStriker: last.nonStriker || null,
+    bowler: last.bowler || null,
+    recent,
+    partnership: stand,
+    requiredRate,
+    pitchTag: args.pitchTag || null,
+    ground: args.ground || snap.venue || snap.ground,
+    status: snap.status || (snap.lastBall ? "live" : "empty"),
+  };
+}
+
 async function answerQuestion(args) {
   const computed = answerQuestionSync(args);
   const provider = args.provider;
-  if (!provider || provider.name === "none") {
-    return { answer: computed.answer, source: "code", kind: computed.kind, suggestions: computed.suggestions || suggestionsFor(args.snap, args.question) };
+  const coded = codedAnswer(args, computed);
+  if (!provider || provider.name === "none" || typeof provider.complete !== "function") {
+    return coded;
   }
-  return { answer: computed.answer, source: "code", kind: computed.kind, suggestions: computed.suggestions || suggestionsFor(args.snap, args.question) };
+  if (!shouldAskGemini(args.question, computed)) {
+    return coded;
+  }
+  try {
+    const facts = demoAskFacts(args);
+    const prompt = [
+      "You are a cricket analyst for Krikbuzz Live. Answer the fan using only these match facts. Do not invent scores, players, or events.",
+      JSON.stringify(facts),
+      `Question: ${args.question}`,
+      "Reply in 2-4 concise sentences. If the facts cannot support an answer, say what is known and avoid guessing.",
+    ].join("\n");
+    const reply = String((await provider.complete(prompt, { maxOutputTokens: 320, temperature: 0.45 })) || "").trim();
+    if (!reply) return coded;
+    return { answer: reply, source: "gemini", kind: "ai", suggestions: coded.suggestions };
+  } catch {
+    return coded;
+  }
 }
 
-module.exports = { answerQuestion, answerQuestionSync, REFUSAL, HELP, GLOSSARY, findPlayers };
+module.exports = { answerQuestion, answerQuestionSync, shouldAskGemini, REFUSAL, HELP, GLOSSARY, findPlayers };

@@ -269,9 +269,9 @@ function normalizeBall(item, index, teams) {
   }
   const extras = wides + noballs + byes + legbyes;
 
-  const striker = athleteName(item.batsman) || "Batter";
+  const striker = athleteName(item.batsman) || "";
   const nonStriker = athleteName(item.otherBatsman) || "";
-  const bowler = athleteName(item.bowler) || "Bowler";
+  const bowler = athleteName(item.bowler) || "";
   const commentaryText = text(item.text) || text(item.shortText);
   const seq = num(item.sequence, index + 1);
 
@@ -555,19 +555,20 @@ function squadsFromSummary(summary) {
 
 function currentPlayers(balls, summary) {
   const last = balls[balls.length - 1];
-  if (last) {
-    return {
-      striker: last.delivery.striker,
-      nonStriker: last.delivery.nonStriker,
-      bowler: last.delivery.bowler,
-    };
-  }
   const situation = summary?.situation || {};
-  return {
+  const fromSituation = {
     striker: text(situation.batsman?.athlete?.displayName) || null,
     nonStriker: text(situation.otherBatsman?.athlete?.displayName) || null,
     bowler: text(situation.bowler?.athlete?.displayName) || null,
   };
+  if (last) {
+    return {
+      striker: last.delivery.striker || fromSituation.striker,
+      nonStriker: last.delivery.nonStriker || fromSituation.nonStriker,
+      bowler: last.delivery.bowler || fromSituation.bowler,
+    };
+  }
+  return fromSituation;
 }
 
 function targetFromSummary(summary, state) {
