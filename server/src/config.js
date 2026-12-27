@@ -34,6 +34,7 @@ module.exports = {
     !process.env.VERCEL && String(process.env.SIMULATOR_ENABLED ?? "true") !== "false",
   catchUpEnabled: Boolean(process.env.VERCEL) || process.env.CATCH_UP_ENABLED === "true",
   catchUpMaxBalls: Number(process.env.CATCH_UP_MAX_BALLS || 20),
+  catchUpBudgetMs: Number(process.env.CATCH_UP_BUDGET_MS || 18000),
   simulatorIntervalMs: Number(process.env.SIMULATOR_INTERVAL_MS || 3000),
   ballRetention: Number(process.env.BALL_RETENTION || 5000),
   geminiApiKey: process.env.GEMINI_API_KEY || "",

@@ -27,6 +27,7 @@ function createMatchStore(liveDb, demoMatch, history) {
   const currentLoopBalls = liveDb.prepare(`
     SELECT payload FROM balls WHERE match_id = ? AND loop_number = ? ORDER BY seq ASC
   `);
+  let loopCache = null;
   const oldestSeqStmt = liveDb.prepare(`
     SELECT MIN(seq) AS oldest FROM balls WHERE match_id = ?
   `);
@@ -38,22 +39,37 @@ function createMatchStore(liveDb, demoMatch, history) {
   `);
 
   async function ensureRuntime(matchId) {
-    let row = await getRuntime.get(matchId);
-    if (!row) {
-      await upsertRuntime.run({
-        match_id: matchId,
-        last_seq: 0,
-        next_delivery_index: 0,
-        loop_number: 1,
-        oldest_seq: 1,
-      });
-      row = await getRuntime.get(matchId);
+    const row = await getRuntime.get(matchId);
+    if (row) return row;
+    await upsertRuntime.run({
+      match_id: matchId,
+      last_seq: 0,
+      next_delivery_index: 0,
+      loop_number: 1,
+      oldest_seq: 1,
+    });
+    return getRuntime.get(matchId);
+  }
+
+  async function loopBallPayloads(matchId, loopNumber) {
+    if (loopCache && loopCache.matchId === matchId && loopCache.loopNumber === loopNumber) {
+      return loopCache.payloads.slice();
     }
-    return row;
+    const payloads = (await currentLoopBalls.all(matchId, loopNumber)).map((row) => JSON.parse(row.payload));
+    loopCache = { matchId, loopNumber, payloads };
+    return payloads.slice();
+  }
+
+  function rememberLoopBall(matchId, loopNumber, payload, startingNewLoop) {
+    if (startingNewLoop || !loopCache || loopCache.matchId !== matchId || loopCache.loopNumber !== loopNumber) {
+      loopCache = { matchId, loopNumber, payloads: [payload] };
+      return;
+    }
+    loopCache.payloads.push(payload);
   }
 
   async function loopDeliveries(matchId, loopNumber) {
-    return (await currentLoopBalls.all(matchId, loopNumber)).map((row) => JSON.parse(row.payload));
+    return loopBallPayloads(matchId, loopNumber);
   }
 
   async function snapshot(matchId) {
@@ -176,6 +192,7 @@ function createMatchStore(liveDb, demoMatch, history) {
         oldest_seq: oldest,
       });
     });
+    rememberLoopBall(matchId, loopNumber, payload, startingNewLoop);
     return payload;
   }
 
@@ -184,6 +201,7 @@ function createMatchStore(liveDb, demoMatch, history) {
     ensureRuntime,
     snapshot,
     listBallsSince,
+    loopBallPayloads,
     loopDeliveriesUntil,
     lastBallMeta,
     emitNextBall,

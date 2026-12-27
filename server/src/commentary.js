@@ -43,9 +43,10 @@ async function createCommentary({ liveDb, history, matchStore, provider }) {
   let windowCount = 0;
   let backoffUntil = 0;
   const lineMemo = [];
+  const seedByIndex = new Map();
   let seedLoaded = false;
 
-  async function loadSeed() {
+  function loadSeed() {
     if (seedLoaded) return;
     seedLoaded = true;
     const file = seedPath();
@@ -56,8 +57,16 @@ async function createCommentary({ liveDb, history, matchStore, provider }) {
       if (!row || row.source !== "ai" || !row.text) continue;
       const prepared = prepareLine(row.deliveryIndex);
       if (row.templateHash && row.templateHash !== prepared.hash) continue;
-      await writeCache.run(row.deliveryIndex, FACTS_VERSION, row.text, "ai");
+      seedByIndex.set(row.deliveryIndex, { text: row.text, source: "ai" });
     }
+  }
+
+  async function readCachedAi(index) {
+    const seeded = seedByIndex.get(index);
+    if (seeded) return seeded;
+    const cached = await readCache.get(index, FACTS_VERSION);
+    if (cached && cached.source === "ai") return cached;
+    return null;
   }
 
   function historyForIndex(index) {
@@ -224,8 +233,8 @@ async function createCommentary({ liveDb, history, matchStore, provider }) {
   }
 
   async function wordIndex(index) {
-    const cached = await readCache.get(index, FACTS_VERSION);
-    if (cached && cached.source === "ai") return { text: cached.text, source: "cache" };
+    const cached = await readCachedAi(index);
+    if (cached) return { text: cached.text, source: "cache" };
 
     const { facts, written } = lineForIndex(index);
     const fallback = written.text;
@@ -247,10 +256,10 @@ async function createCommentary({ liveDb, history, matchStore, provider }) {
   function schedule(ball, hub) {
     queue = queue
       .then(async () => {
-        await loadSeed();
-        const cached = await readCache.get(ball.deliveryIndex, FACTS_VERSION);
+        loadSeed();
+        const cached = await readCachedAi(ball.deliveryIndex);
         const prepared = lineForIndex(ball.deliveryIndex);
-        const line = cached && cached.source === "ai"
+        const line = cached
           ? { text: cached.text, source: "cache" }
           : { text: prepared.written.text, source: "fallback" };
         const facts = prepared.facts;
@@ -278,7 +287,7 @@ async function createCommentary({ liveDb, history, matchStore, provider }) {
       return queue;
     }
     queue = queue.then(async () => {
-      await loadSeed();
+      loadSeed();
       const snap = await matchStore.snapshot("demo");
       const total = demo.deliveries.length;
       const upcoming = snap.nextDeliveryIndex >= total ? 0 : snap.nextDeliveryIndex;
@@ -290,10 +299,10 @@ async function createCommentary({ liveDb, history, matchStore, provider }) {
         if (!order.includes(index)) order.push(index);
       }
       for (const index of order) {
-        const cached = await readCache.get(index, FACTS_VERSION);
-        if (cached && cached.source === "ai") continue;
+        const cached = await readCachedAi(index);
+        if (cached) continue;
         await wordIndex(index);
-        const after = await readCache.get(index, FACTS_VERSION);
+        const after = await readCachedAi(index);
         if (!after && Date.now() < backoffUntil) break;
       }
     }).catch(() => null);
@@ -318,7 +327,7 @@ async function createCommentary({ liveDb, history, matchStore, provider }) {
     return lineForIndex(ball.deliveryIndex).facts;
   }
 
-  await loadSeed();
+  loadSeed();
 
   return { schedule, get, attach, factsForBall, factsForIndex, lineForIndex, prewarm, provider, wordIndex, prepareLine, rephrase };
 }

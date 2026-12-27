@@ -17,10 +17,12 @@ function createCatchUp({ liveDb, matchStore, commentary, getHub, settleAndBroadc
   }
 
   async function emitDue(matchId) {
+    const started = Date.now();
     const last = await matchStore.lastBallMeta(matchId);
     const due = dueCount(last && (last.createdAt || last.created_at));
     const emitted = [];
     for (let i = 0; i < due; i += 1) {
+      if (i > 0 && Date.now() - started >= config.catchUpBudgetMs) break;
       const ball = await matchStore.emitNextBall(matchId);
       const hub = getHub ? getHub() : null;
       if (hub) hub.broadcastBall(matchId, ball);

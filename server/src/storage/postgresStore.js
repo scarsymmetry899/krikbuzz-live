@@ -1,6 +1,6 @@
 const { Pool } = require("pg");
 const { convertSql, needsSsl, insertReturningId } = require("./sql");
-const { POSTGRES_SCHEMA, postgresRlsStatements } = require("./schema");
+const { LIVE_TABLES, POSTGRES_SCHEMA, postgresRlsStatements } = require("./schema");
 
 function poolConfig(connectionString) {
   const config = { connectionString, max: 8 };
@@ -80,11 +80,26 @@ async function openPostgresStore(connectionString) {
     },
   };
 
-  await store.exec(POSTGRES_SCHEMA);
-  for (const statement of postgresRlsStatements()) {
-    await store.exec(statement);
-  }
+  await ensurePostgresSchema(store);
   return store;
+}
+
+async function postgresSchemaReady(store) {
+  const placeholders = LIVE_TABLES.map(() => "?").join(", ");
+  const row = await store.prepare(`
+    SELECT count(*)::int AS n
+    FROM information_schema.tables
+    WHERE table_schema = 'public' AND table_name IN (${placeholders})
+  `).get(...LIVE_TABLES);
+  return Boolean(row && Number(row.n) === LIVE_TABLES.length);
+}
+
+async function ensurePostgresSchema(store) {
+  if (await postgresSchemaReady(store)) return;
+  const statements = [POSTGRES_SCHEMA.trim(), ...postgresRlsStatements()].join("\n");
+  await store.transaction(async (tx) => {
+    await tx.exec(statements);
+  });
 }
 
 module.exports = { openPostgresStore, poolConfig };
