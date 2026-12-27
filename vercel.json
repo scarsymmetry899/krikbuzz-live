@@ -4,17 +4,19 @@
   "buildCommand": "npm run build:client",
   "outputDirectory": "client/dist",
   "rewrites": [
-    { "source": "/ws", "destination": "/api/ws" },
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/api", "destination": "/api/index" },
+    { "source": "/api/(.*)", "destination": "/api/index" },
+    { "source": "/ws", "destination": "/api/index" },
+    { "source": "/((?!api(?:/|$)).*)", "destination": "/index.html" }
   ],
   "functions": {
     "api/index.js": {
       "maxDuration": 30,
-      "includeFiles": "{data/**,client/dist/**,server/**,server/node_modules/better-sqlite3/**,server/node_modules/sql.js/**}"
+      "includeFiles": "data/**"
     },
     "api/[...path].js": {
       "maxDuration": 30,
-      "includeFiles": "{data/**,client/dist/**,server/**,server/node_modules/better-sqlite3/**,server/node_modules/sql.js/**}"
+      "includeFiles": "data/**"
     }
   }
 }
