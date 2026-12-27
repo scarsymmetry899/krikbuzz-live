@@ -99,6 +99,15 @@ function createPitchTagStore(liveDb) {
     return (await listStmt.all(matchId)).map(publicTag);
   }
 
+  async function listMap(matchId) {
+    const rows = await listStmt.all(matchId);
+    const map = new Map();
+    for (const row of rows) {
+      map.set(Number(row.delivery_index), publicTag(row));
+    }
+    return map;
+  }
+
   async function get(matchId, deliveryIndex) {
     return publicTag(await getStmt.get(matchId, deliveryIndex));
   }
@@ -124,7 +133,7 @@ function createPitchTagStore(liveDb) {
     return existing;
   }
 
-  return { list, get, save, clear };
+  return { list, listMap, get, save, clear };
 }
 
 module.exports = {

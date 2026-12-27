@@ -130,7 +130,7 @@ The demo loops forever. The live database keeps the latest `BALL_RETENTION` ball
 
 ## Vercel
 
-`vercel.json` builds the Vite client and sends API traffic to `api/index.js`. On Vercel the background simulator is off. Each match request advances any balls that are due, and the client polls `GET /api/matches/demo/balls` if the WebSocket is down or quiet. Set `DATABASE_URL` and `TOKEN_SECRET` in the Vercel project. `GEMINI_API_KEY` stays optional.
+`vercel.json` builds the Vite client and sends API traffic to `api/index.js`. On Vercel the background simulator is off. Each match request advances any balls that are due, and the client polls `GET /api/matches/demo/balls` if the WebSocket is down or quiet. On Vercel or Postgres that catch-up emits at most 3 balls and stops after 3500 ms, so a request stays inside the serverless timeout; later polls emit the rest. `GET /api/matches/:id/balls` loads commentary and pitch tags in one query each. Set `DATABASE_URL` and `TOKEN_SECRET` in the Vercel project. `GEMINI_API_KEY` stays optional.
 
 ## Hosting
 

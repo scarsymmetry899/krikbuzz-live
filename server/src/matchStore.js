@@ -17,10 +17,6 @@ function createMatchStore(liveDb, demoMatch, history) {
       loop_number = excluded.loop_number,
       oldest_seq = excluded.oldest_seq
   `);
-  const insertBall = liveDb.prepare(`
-    INSERT INTO balls (match_id, seq, loop_number, delivery_index, payload, created_at)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `);
   const ballsSince = liveDb.prepare(`
     SELECT payload FROM balls WHERE match_id = ? AND seq > ? ORDER BY seq ASC
   `);
@@ -28,15 +24,27 @@ function createMatchStore(liveDb, demoMatch, history) {
     SELECT payload FROM balls WHERE match_id = ? AND loop_number = ? ORDER BY seq ASC
   `);
   let loopCache = null;
-  const oldestSeqStmt = liveDb.prepare(`
-    SELECT MIN(seq) AS oldest FROM balls WHERE match_id = ?
-  `);
   const lastBallMetaStmt = liveDb.prepare(`
     SELECT seq, created_at AS "createdAt" FROM balls WHERE match_id = ? ORDER BY seq DESC LIMIT 1
   `);
-  const prune = liveDb.prepare(`
-    DELETE FROM balls WHERE match_id = ? AND seq < ?
-  `);
+  const emitBallAndRuntime =
+    liveDb.dialect === "postgres"
+      ? liveDb.prepare(`
+    WITH ins AS (
+      INSERT INTO balls (match_id, seq, loop_number, delivery_index, payload, created_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+      RETURNING seq
+    )
+    INSERT INTO match_runtime (match_id, last_seq, next_delivery_index, loop_number, oldest_seq)
+    SELECT ?, (SELECT seq FROM ins), ?, ?, ?
+    ON CONFLICT(match_id) DO UPDATE SET
+      last_seq = excluded.last_seq,
+      next_delivery_index = excluded.next_delivery_index,
+      loop_number = excluded.loop_number,
+      oldest_seq = excluded.oldest_seq
+  `)
+      : null;
+  let cachedRuntime = null;
 
   async function ensureRuntime(matchId) {
     const row = await getRuntime.get(matchId);
@@ -121,8 +129,79 @@ function createMatchStore(liveDb, demoMatch, history) {
     return lastBallMetaStmt.get(matchId);
   }
 
-  async function emitNextBall(matchId) {
-    const runtime = await ensureRuntime(matchId);
+  function rememberRuntime(row) {
+    cachedRuntime = row;
+    return row;
+  }
+
+  function forgetRuntime() {
+    cachedRuntime = null;
+  }
+
+  async function persistBall(matchId, seq, loopNumber, index, payload, nextDeliveryIndex, oldestSeq) {
+    const createdAt = new Date().toISOString();
+    const oldestAllowed = Math.max(1, seq - config.ballRetention + 1);
+    const needsPrune = seq >= config.ballRetention;
+
+    if (!needsPrune && liveDb.dialect === "postgres") {
+      await emitBallAndRuntime.run(
+        matchId,
+        seq,
+        loopNumber,
+        index,
+        JSON.stringify(payload),
+        createdAt,
+        matchId,
+        nextDeliveryIndex,
+        loopNumber,
+        oldestSeq
+      );
+      return oldestSeq;
+    }
+
+    let oldest = oldestSeq;
+    await liveDb.transaction(async (tx) => {
+      const insert = tx.prepare(`
+        INSERT INTO balls (match_id, seq, loop_number, delivery_index, payload, created_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `);
+      const pruneTx = tx.prepare(`
+        DELETE FROM balls WHERE match_id = ? AND seq < ?
+      `);
+      const oldestTx = tx.prepare(`
+        SELECT MIN(seq) AS oldest FROM balls WHERE match_id = ?
+      `);
+      const upsertTx = tx.prepare(`
+        INSERT INTO match_runtime (match_id, last_seq, next_delivery_index, loop_number, oldest_seq)
+        VALUES (@match_id, @last_seq, @next_delivery_index, @loop_number, @oldest_seq)
+        ON CONFLICT(match_id) DO UPDATE SET
+          last_seq = excluded.last_seq,
+          next_delivery_index = excluded.next_delivery_index,
+          loop_number = excluded.loop_number,
+          oldest_seq = excluded.oldest_seq
+      `);
+      await insert.run(matchId, seq, loopNumber, index, JSON.stringify(payload), createdAt);
+      if (needsPrune) {
+        await pruneTx.run(matchId, oldestAllowed);
+        const oldestRow = await oldestTx.get(matchId);
+        oldest = (oldestRow && oldestRow.oldest) || seq;
+      }
+      await upsertTx.run({
+        match_id: matchId,
+        last_seq: seq,
+        next_delivery_index: nextDeliveryIndex,
+        loop_number: loopNumber,
+        oldest_seq: oldest,
+      });
+    });
+    return oldest;
+  }
+
+  async function emitNextBall(matchId, options = {}) {
+    const runtime =
+      options.reuseRuntime && cachedRuntime && cachedRuntime.match_id === matchId
+        ? cachedRuntime
+        : rememberRuntime(await ensureRuntime(matchId));
     let index = runtime.next_delivery_index;
     let loopNumber = runtime.loop_number;
     const startingNewLoop = index >= demoMatch.deliveries.length;
@@ -158,39 +237,22 @@ function createMatchStore(liveDb, demoMatch, history) {
 
     const nextIndex = index + 1;
     const wrapped = nextIndex >= demoMatch.deliveries.length;
-
-    await liveDb.transaction(async (tx) => {
-      const insert = tx.prepare(`
-        INSERT INTO balls (match_id, seq, loop_number, delivery_index, payload, created_at)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `);
-      const pruneTx = tx.prepare(`
-        DELETE FROM balls WHERE match_id = ? AND seq < ?
-      `);
-      const oldestTx = tx.prepare(`
-        SELECT MIN(seq) AS oldest FROM balls WHERE match_id = ?
-      `);
-      const upsertTx = tx.prepare(`
-        INSERT INTO match_runtime (match_id, last_seq, next_delivery_index, loop_number, oldest_seq)
-        VALUES (@match_id, @last_seq, @next_delivery_index, @loop_number, @oldest_seq)
-        ON CONFLICT(match_id) DO UPDATE SET
-          last_seq = excluded.last_seq,
-          next_delivery_index = excluded.next_delivery_index,
-          loop_number = excluded.loop_number,
-          oldest_seq = excluded.oldest_seq
-      `);
-      await insert.run(matchId, seq, loopNumber, index, JSON.stringify(payload), new Date().toISOString());
-      const oldestAllowed = Math.max(1, seq - config.ballRetention + 1);
-      await pruneTx.run(matchId, oldestAllowed);
-      const oldestRow = await oldestTx.get(matchId);
-      const oldest = (oldestRow && oldestRow.oldest) || seq;
-      await upsertTx.run({
-        match_id: matchId,
-        last_seq: seq,
-        next_delivery_index: wrapped ? demoMatch.deliveries.length : nextIndex,
-        loop_number: loopNumber,
-        oldest_seq: oldest,
-      });
+    const nextDeliveryIndex = wrapped ? demoMatch.deliveries.length : nextIndex;
+    const oldest = await persistBall(
+      matchId,
+      seq,
+      loopNumber,
+      index,
+      payload,
+      nextDeliveryIndex,
+      runtime.oldest_seq || 1
+    );
+    rememberRuntime({
+      match_id: matchId,
+      last_seq: seq,
+      next_delivery_index: nextDeliveryIndex,
+      loop_number: loopNumber,
+      oldest_seq: oldest,
     });
     rememberLoopBall(matchId, loopNumber, payload, startingNewLoop);
     return payload;
@@ -205,6 +267,7 @@ function createMatchStore(liveDb, demoMatch, history) {
     loopDeliveriesUntil,
     lastBallMeta,
     emitNextBall,
+    forgetRuntime,
   };
 }
 

@@ -110,12 +110,13 @@ function createPredictionStore(liveDb, matchStore) {
   async function settleOver(matchId, loopNumber, innings, overNo, runs) {
     const actual = bucketForRuns(runs);
     const rows = await unsettled.all(matchId, loopNumber, innings, overNo + 1);
-    const settled = [];
-    for (const row of rows) {
-      const scored = scorePick(row.bucket, actual);
-      await settleOne.run(scored.points, scored.result, row.id);
-      settled.push({ userId: row.userId, bucket: row.bucket, points: scored.points, result: scored.result });
-    }
+    const settled = await Promise.all(
+      rows.map(async (row) => {
+        const scored = scorePick(row.bucket, actual);
+        await settleOne.run(scored.points, scored.result, row.id);
+        return { userId: row.userId, bucket: row.bucket, points: scored.points, result: scored.result };
+      })
+    );
     return { actual, runs, settled };
   }
 

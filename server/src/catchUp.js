@@ -21,14 +21,18 @@ function createCatchUp({ liveDb, matchStore, commentary, getHub, settleAndBroadc
     const last = await matchStore.lastBallMeta(matchId);
     const due = dueCount(last && (last.createdAt || last.created_at));
     const emitted = [];
-    for (let i = 0; i < due; i += 1) {
-      if (i > 0 && Date.now() - started >= config.catchUpBudgetMs) break;
-      const ball = await matchStore.emitNextBall(matchId);
-      const hub = getHub ? getHub() : null;
-      if (hub) hub.broadcastBall(matchId, ball);
-      if (commentary) await commentary.schedule(ball, hub || null);
-      if (settleAndBroadcast) await settleAndBroadcast(ball);
-      emitted.push(ball);
+    try {
+      for (let i = 0; i < due; i += 1) {
+        if (i > 0 && Date.now() - started >= config.catchUpBudgetMs) break;
+        const ball = await matchStore.emitNextBall(matchId, { reuseRuntime: i > 0 });
+        const hub = getHub ? getHub() : null;
+        if (hub) hub.broadcastBall(matchId, ball);
+        if (commentary) await commentary.schedule(ball, hub || null);
+        if (settleAndBroadcast) await settleAndBroadcast(ball);
+        emitted.push(ball);
+      }
+    } finally {
+      if (matchStore.forgetRuntime) matchStore.forgetRuntime();
     }
     return emitted;
   }
